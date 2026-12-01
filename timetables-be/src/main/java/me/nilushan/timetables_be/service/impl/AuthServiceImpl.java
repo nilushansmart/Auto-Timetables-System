@@ -9,6 +9,7 @@ import me.nilushan.timetables_be.repository.AppUserRepository;
 import me.nilushan.timetables_be.security.CustomUserDetails;
 import me.nilushan.timetables_be.security.JwtTokenProvider;
 import me.nilushan.timetables_be.service.AuthService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 
 @Service
+@Profile("!worker")
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 

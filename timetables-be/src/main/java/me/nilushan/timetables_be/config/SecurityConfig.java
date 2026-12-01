@@ -8,6 +8,7 @@ import me.nilushan.timetables_be.security.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -30,6 +31,7 @@ import java.util.Arrays;
 import java.util.List;
 
 @Configuration
+@Profile("!worker")
 @EnableWebSecurity
 @EnableMethodSecurity
 @RequiredArgsConstructor

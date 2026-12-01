@@ -2,40 +2,28 @@ package me.nilushan.timetables_be.solver.service.impl;
 
 import ai.timefold.solver.core.api.domain.solution.ConstraintWeightOverrides;
 import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
-import ai.timefold.solver.core.api.solver.Solver;
-import ai.timefold.solver.core.api.solver.SolverFactory;
-import ai.timefold.solver.core.config.solver.SolverConfig;
-import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import me.nilushan.timetables_be.exception.BadRequestException;
 import me.nilushan.timetables_be.exception.ResourceNotFoundException;
 import me.nilushan.timetables_be.exception.UnauthorizedException;
 import me.nilushan.timetables_be.model.entity.*;
 import me.nilushan.timetables_be.model.enums.SlotType;
 import me.nilushan.timetables_be.model.enums.VersionStatus;
 import me.nilushan.timetables_be.repository.*;
-import me.nilushan.timetables_be.security.CustomUserDetails;
 import me.nilushan.timetables_be.security.TenantContext;
-import me.nilushan.timetables_be.solver.config.SolverProperties;
 import me.nilushan.timetables_be.solver.constraints.ConstraintCodes;
-import me.nilushan.timetables_be.solver.constraints.TimetableConstraintProvider;
 import me.nilushan.timetables_be.solver.domain.*;
 import me.nilushan.timetables_be.solver.dto.PreSolveCheckResult;
 import me.nilushan.timetables_be.solver.dto.PreSolveIssue;
-import me.nilushan.timetables_be.solver.dto.PreSolveValidationException;
-import me.nilushan.timetables_be.solver.dto.SolveResultResponse;
 import me.nilushan.timetables_be.solver.service.PreSolveValidator;
 import me.nilushan.timetables_be.solver.service.TimetableSolverService;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -70,7 +58,6 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
     private final TimetableVersionRepository timetableVersionRepository;
     private final TimetableEntryRepository timetableEntryRepository;
     private final PreSolveValidator preSolveValidator;
-    private final SolverProperties solverProperties;
     private final PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper;
 
@@ -90,19 +77,8 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
     }
 
     @Override
-    public SolveResultResponse solveForTerm(Long termId, Integer timeLimitSeconds) {
-        Long schoolId = getRequiredSchoolId();
-        Long currentUserId = getCurrentUserId();
-
-        int effectiveLimitSec = timeLimitSeconds != null ? timeLimitSeconds : solverProperties.getTimeLimitSeconds();
-        if (effectiveLimitSec < 1 || effectiveLimitSec > 600) {
-            throw new BadRequestException("timeLimitSeconds must be between 1 and 600");
-        }
-
-        // 1. Load data in a short read-only transaction (RLS active) so no DB connection is held while solving
+    public PreparedSolveProblem loadAndPrepareProblem(Long schoolId, Long termId) {
         LoadedSchoolData data = loadSchoolDataInReadTx(schoolId, termId);
-
-        // 2. Run pre-solve validation (FR-6.6)
         PreSolveCheckResult checkResult = preSolveValidator.validate(
                 data.teachingSlots(),
                 data.lessons(),
@@ -112,68 +88,75 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                 data.subjectMap(),
                 data.availabilities()
         );
-        if (!checkResult.valid()) {
-            throw new PreSolveValidationException(checkResult.errors());
-        }
-
-        // 3. Build Timefold planning problem
-        TimetableSolution problem = buildPlanningProblem(data);
-        log.info("Starting Timefold solve for schoolId={}, termId={}, occurrences={}, slots={}, limit={}s",
-                schoolId, termId, problem.getLessonOccurrences().size(), problem.getTimeSlots().size(), effectiveLimitSec);
-
-        // 4. Configure and run Timefold Solver
-        SolverConfig solverConfig = new SolverConfig()
-                .withSolutionClass(TimetableSolution.class)
-                .withEntityClasses(LessonOccurrence.class)
-                .withConstraintProviderClass(TimetableConstraintProvider.class)
-                .withTerminationConfig(buildTerminationConfig(effectiveLimitSec));
-
-        SolverFactory<TimetableSolution> solverFactory = SolverFactory.create(solverConfig);
-        Solver<TimetableSolution> solver = solverFactory.buildSolver();
-
-        long startNanos = System.nanoTime();
-        TimetableSolution solved = solver.solve(problem);
-        long solveTimeMs = (System.nanoTime() - startNanos) / 1_000_000L;
-
-        HardSoftScore score = solved.getScore() != null ? solved.getScore() : HardSoftScore.ZERO;
-        log.info("Finished Timefold solve for schoolId={}, termId={} in {}ms with score={}",
-                schoolId, termId, solveTimeMs, score);
-
-        // 5. Persist result as a new DRAFT TimetableVersion in a dedicated write transaction (RLS active)
-        List<PreSolveIssue> warnings = new ArrayList<>(checkResult.warnings());
-        PersistedVersion persisted = saveSolvedTimetableInWriteTx(
-                schoolId, currentUserId, data.term(), solved, score, warnings
-        );
-
-        String message = score.isFeasible()
-                ? String.format("Timetable generated cleanly with 0 hard violations and soft score %d in %.2fs.",
-                        score.softScore(), solveTimeMs / 1000.0)
-                : String.format("Timetable generated with %d hard constraint violation(s) and soft score %d in %.2fs.",
-                        -score.hardScore(), score.softScore(), solveTimeMs / 1000.0);
-
-        return new SolveResultResponse(
-                persisted.version().getId(),
-                data.term().getId(),
-                persisted.version().getName(),
-                persisted.version().getStatus(),
-                score.hardScore(),
-                score.softScore(),
-                score.isFeasible(),
-                solveTimeMs,
-                persisted.entriesCreated(),
-                message,
-                warnings
-        );
+        TimetableSolution problem = checkResult.valid() ? buildPlanningProblem(data) : null;
+        return new PreparedSolveProblem(data.term(), checkResult, problem);
     }
 
-    private TerminationConfig buildTerminationConfig(int effectiveLimitSec) {
-        TerminationConfig termination = new TerminationConfig()
-                .withSpentLimit(Duration.ofSeconds(effectiveLimitSec));
-        int unimprovedLimit = solverProperties.getUnimprovedTimeLimitSeconds();
-        if (unimprovedLimit > 0 && unimprovedLimit < effectiveLimitSec) {
-            termination.withUnimprovedSpentLimit(Duration.ofSeconds(unimprovedLimit));
-        }
-        return termination;
+    @Override
+    public PersistedSolveResult persistSolvedSolution(
+            Long schoolId,
+            Term term,
+            Long createdByUserId,
+            Long solveJobId,
+            TimetableSolution solved,
+            List<PreSolveIssue> warnings
+    ) {
+        HardSoftScore score = solved.getScore() != null ? solved.getScore() : HardSoftScore.ZERO;
+        TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
+        return writeTx.execute(status -> {
+            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+            String versionName = String.format("Auto-Solved Term %d (%s)", term.getTermNo(), timestamp);
+
+            TimetableVersion version = TimetableVersion.builder()
+                    .schoolId(schoolId)
+                    .termId(term.getId())
+                    .solveJobId(solveJobId)
+                    .name(versionName)
+                    .status(VersionStatus.DRAFT)
+                    .hardScore(score.hardScore())
+                    .softScore(score.softScore())
+                    .createdBy(createdByUserId)
+                    .build();
+
+            TimetableVersion savedVersion = timetableVersionRepository.save(version);
+
+            List<TimetableEntry> entries = new ArrayList<>();
+            Set<String> seenLessonSlotKeys = new HashSet<>();
+            int skippedDuplicates = 0;
+            int unassignedCount = 0;
+
+            for (LessonOccurrence occ : solved.getLessonOccurrences()) {
+                if (occ.getTimeSlot() == null) {
+                    unassignedCount++;
+                    continue;
+                }
+                String key = occ.getLessonId() + ":" + occ.getTimeSlot().getId();
+                if (!seenLessonSlotKeys.add(key)) {
+                    skippedDuplicates++;
+                    continue;
+                }
+                entries.add(TimetableEntry.builder()
+                        .schoolId(schoolId)
+                        .versionId(savedVersion.getId())
+                        .lessonId(occ.getLessonId())
+                        .timeSlotId(occ.getTimeSlot().getId())
+                        .roomId(occ.getFixedRoomId())
+                        .isPinned(false)
+                        .build());
+            }
+
+            if (unassignedCount > 0 && warnings != null) {
+                warnings.add(new PreSolveIssue("UNASSIGNED_OCCURRENCES",
+                        unassignedCount + " lesson occurrence(s) could not be assigned a slot."));
+            }
+            if (skippedDuplicates > 0 && warnings != null) {
+                warnings.add(new PreSolveIssue("DUPLICATE_LESSON_SLOTS_SKIPPED",
+                        skippedDuplicates + " duplicate lesson-slot occurrence(s) were skipped because the problem was infeasible."));
+            }
+
+            timetableEntryRepository.saveAll(entries);
+            return new PersistedSolveResult(savedVersion, entries.size());
+        });
     }
 
     private LoadedSchoolData loadSchoolDataInReadTx(Long schoolId, Long termId) {
@@ -198,7 +181,7 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                 lessonClassIdsMap.put(lesson.getId(), classIds);
             }
 
-            List<Teacher> teachers = teacherRepository.findBySchoolId(schoolId, org.springframework.data.domain.Pageable.unpaged()).getContent();
+            List<Teacher> teachers = teacherRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent();
             Map<Long, Teacher> teacherMap = teachers.stream()
                     .collect(Collectors.toMap(Teacher::getId, Function.identity()));
 
@@ -232,7 +215,6 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
     }
 
     private TimetableSolution buildPlanningProblem(LoadedSchoolData data) {
-        // Compute last TEACHING period per day and contiguous teaching slot index per day
         Map<Short, List<TimeSlot>> slotsByDay = data.teachingSlots().stream()
                 .collect(Collectors.groupingBy(TimeSlot::getDayOfWeek));
 
@@ -298,7 +280,6 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                         .build())
                 .toList();
 
-        // Build one LessonOccurrence per required weekly period of each Lesson
         List<LessonOccurrence> occurrences = new ArrayList<>();
         long nextOccurrenceId = 1L;
         for (Lesson lesson : data.lessons()) {
@@ -421,84 +402,12 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
         return set;
     }
 
-    private PersistedVersion saveSolvedTimetableInWriteTx(
-            Long schoolId,
-            Long createdByUserId,
-            Term term,
-            TimetableSolution solved,
-            HardSoftScore score,
-            List<PreSolveIssue> warnings
-    ) {
-        TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
-        return writeTx.execute(status -> {
-            String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-            String versionName = String.format("Auto-Solved Term %d (%s)", term.getTermNo(), timestamp);
-
-            TimetableVersion version = TimetableVersion.builder()
-                    .schoolId(schoolId)
-                    .termId(term.getId())
-                    .name(versionName)
-                    .status(VersionStatus.DRAFT)
-                    .hardScore(score.hardScore())
-                    .softScore(score.softScore())
-                    .createdBy(createdByUserId)
-                    .build();
-
-            TimetableVersion savedVersion = timetableVersionRepository.save(version);
-
-            List<TimetableEntry> entries = new ArrayList<>();
-            Set<String> seenLessonSlotKeys = new HashSet<>();
-            int skippedDuplicates = 0;
-            int unassignedCount = 0;
-
-            for (LessonOccurrence occ : solved.getLessonOccurrences()) {
-                if (occ.getTimeSlot() == null) {
-                    unassignedCount++;
-                    continue;
-                }
-                String key = occ.getLessonId() + ":" + occ.getTimeSlot().getId();
-                if (!seenLessonSlotKeys.add(key)) {
-                    skippedDuplicates++;
-                    continue;
-                }
-                entries.add(TimetableEntry.builder()
-                        .schoolId(schoolId)
-                        .versionId(savedVersion.getId())
-                        .lessonId(occ.getLessonId())
-                        .timeSlotId(occ.getTimeSlot().getId())
-                        .roomId(occ.getFixedRoomId())
-                        .isPinned(false)
-                        .build());
-            }
-
-            if (unassignedCount > 0) {
-                warnings.add(new PreSolveIssue("UNASSIGNED_OCCURRENCES",
-                        unassignedCount + " lesson occurrence(s) could not be assigned a slot."));
-            }
-            if (skippedDuplicates > 0) {
-                warnings.add(new PreSolveIssue("DUPLICATE_LESSON_SLOTS_SKIPPED",
-                        skippedDuplicates + " duplicate lesson-slot occurrence(s) were skipped because the problem was infeasible."));
-            }
-
-            timetableEntryRepository.saveAll(entries);
-            return new PersistedVersion(savedVersion, entries.size());
-        });
-    }
-
     private Long getRequiredSchoolId() {
         Long schoolId = TenantContext.getSchoolId();
         if (schoolId == null) {
             throw new UnauthorizedException("Tenant context required: no school ID found in authentication");
         }
         return schoolId;
-    }
-
-    private Long getCurrentUserId() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof CustomUserDetails details) {
-            return details.getId();
-        }
-        return null;
     }
 
     private record LoadedSchoolData(
@@ -512,8 +421,6 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             List<TeacherAvailability> availabilities,
             List<ConstraintConfig> constraintConfigs
     ) {}
-
-    private record PersistedVersion(TimetableVersion version, int entriesCreated) {}
 
     private record HeavySubjectMatcher(Set<String> codes, Set<String> keywords) {
         boolean isHeavy(Subject subject) {
