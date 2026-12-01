@@ -1,6 +1,7 @@
 package me.nilushan.timetables_be.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import me.nilushan.timetables_be.solver.dto.PreSolveValidationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -38,6 +39,23 @@ public class GlobalExceptionHandler {
                 .path(request.getRequestURI())
                 .build();
         return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+    }
+
+    @ExceptionHandler(PreSolveValidationException.class)
+    public ResponseEntity<ErrorResponse> handlePreSolveValidation(PreSolveValidationException ex, HttpServletRequest request) {
+        List<ErrorResponse.ValidationError> details = ex.getIssues().stream()
+                .map(issue -> new ErrorResponse.ValidationError(issue.code(), issue.message()))
+                .toList();
+
+        ErrorResponse error = ErrorResponse.builder()
+                .timestamp(OffsetDateTime.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Pre-Solve Validation Failed")
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .details(details)
+                .build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
 
     @ExceptionHandler(BadRequestException.class)

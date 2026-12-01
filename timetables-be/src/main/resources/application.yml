@@ -36,6 +36,14 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000} # 24 hours
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  solver:
+    time-limit-seconds: ${SOLVER_TIME_LIMIT_SECONDS:30}
+    unimproved-time-limit-seconds: ${SOLVER_UNIMPROVED_TIME_LIMIT_SECONDS:10}
+
+timefold:
+  solver:
+    termination:
+      spent-limit: ${SOLVER_TIME_LIMIT_SECONDS:30}s
 
 springdoc:
   api-docs:

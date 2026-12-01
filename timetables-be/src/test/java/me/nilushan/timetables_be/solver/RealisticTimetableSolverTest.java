@@ -1,0 +1,174 @@
+package me.nilushan.timetables_be.solver;
+
+import ai.timefold.solver.core.api.domain.solution.ConstraintWeightOverrides;
+import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
+import ai.timefold.solver.core.api.solver.Solver;
+import ai.timefold.solver.core.api.solver.SolverFactory;
+import ai.timefold.solver.core.config.solver.SolverConfig;
+import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
+import me.nilushan.timetables_be.model.enums.AvailabilityKind;
+import me.nilushan.timetables_be.solver.constraints.ConstraintCodes;
+import me.nilushan.timetables_be.solver.constraints.TimetableConstraintProvider;
+import me.nilushan.timetables_be.solver.domain.*;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.util.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Benchmark & feasibility verification on a realistic school dataset:
+ * 30 teachers, 20 classes, 5 days x 8 periods (40 teaching slots/week), 760 lesson occurrences.
+ */
+class RealisticTimetableSolverTest {
+
+    @Test
+    void solveRealistic30Teachers20Classes_achievesZeroHardViolations() {
+        // 5 days x 8 TEACHING periods = 40 slots per week
+        List<SolverTimeSlot> timeSlots = new ArrayList<>();
+        long slotId = 1L;
+        for (short d = 1; d <= 5; d++) {
+            for (int p = 1; p <= 8; p++) {
+                timeSlots.add(SolverTimeSlot.builder()
+                        .id(slotId++)
+                        .dayOfWeek(d)
+                        .periodNo((short) p)
+                        .lastPeriodOfDay(p == 8)
+                        .teachingPeriodIndexOnDay(p - 1)
+                        .build());
+            }
+        }
+
+        // 30 Teachers (max 30 periods/week, max 6 periods/day)
+        List<SolverTeacher> teachers = new ArrayList<>();
+        int[] teacherLoads = new int[30];
+        for (long t = 1; t <= 30; t++) {
+            teachers.add(SolverTeacher.builder()
+                    .id(t)
+                    .fullName("Teacher " + t)
+                    .shortCode("T" + t)
+                    .maxPeriodsWeek((short) 30)
+                    .maxPeriodsDay((short) 6)
+                    .build());
+        }
+
+        // Add realistic teacher unavailabilities (each teacher unavailable for 2 slots per week)
+        List<SolverTeacherAvailability> availabilities = new ArrayList<>();
+        for (int t = 1; t <= 30; t++) {
+            int slotIdx1 = (t * 3) % timeSlots.size();
+            int slotIdx2 = (t * 7 + 5) % timeSlots.size();
+            availabilities.add(SolverTeacherAvailability.builder()
+                    .teacherId((long) t)
+                    .timeSlotId(timeSlots.get(slotIdx1).getId())
+                    .kind(AvailabilityKind.UNAVAILABLE)
+                    .build());
+            if (slotIdx2 != slotIdx1) {
+                availabilities.add(SolverTeacherAvailability.builder()
+                        .teacherId((long) t)
+                        .timeSlotId(timeSlots.get(slotIdx2).getId())
+                        .kind(AvailabilityKind.UNAVAILABLE)
+                        .build());
+            }
+        }
+
+        // 20 Classes
+        List<SolverClassGroup> classGroups = new ArrayList<>();
+        for (long c = 1; c <= 20; c++) {
+            classGroups.add(SolverClassGroup.builder()
+                    .id(c)
+                    .name("Grade " + (6 + ((c - 1) / 4)) + "-" + (char) ('A' + ((c - 1) % 4)))
+                    .gradeId(1L + ((c - 1) / 4))
+                    .build());
+        }
+
+        // 10 Subjects (Mathematics, Science & ICT marked heavy)
+        List<SolverSubject> subjects = List.of(
+                SolverSubject.builder().id(1L).code("MATH").nameEn("Mathematics").heavy(true).build(),
+                SolverSubject.builder().id(2L).code("SCI").nameEn("Science").heavy(true).build(),
+                SolverSubject.builder().id(3L).code("SIN").nameEn("Sinhala").heavy(false).build(),
+                SolverSubject.builder().id(4L).code("ENG").nameEn("English").heavy(false).build(),
+                SolverSubject.builder().id(5L).code("HIST").nameEn("History").heavy(false).build(),
+                SolverSubject.builder().id(6L).code("GEOG").nameEn("Geography").heavy(false).build(),
+                SolverSubject.builder().id(7L).code("ICT").nameEn("ICT").heavy(true).practical(true).build(),
+                SolverSubject.builder().id(8L).code("CIT").nameEn("Civic Education").heavy(false).build(),
+                SolverSubject.builder().id(9L).code("HEA").nameEn("Health & PE").heavy(false).build(),
+                SolverSubject.builder().id(10L).code("ART").nameEn("Aesthetic").heavy(false).practical(true).build()
+        );
+        // Periods per week per class = 6+6+5+5+3+3+3+3+2+2 = 38 periods/week (out of 40 slots)
+        int[] subjectPeriods = {6, 6, 5, 5, 3, 3, 3, 3, 2, 2};
+        short[] subjectMaxPerDay = {2, 2, 1, 1, 1, 1, 1, 1, 1, 1};
+
+        // Total lessons = 200 -> 760 occurrences distributed across 30 teachers (~25-26 periods/teacher <= 30 max)
+        List<LessonOccurrence> occurrences = new ArrayList<>();
+        long nextOccId = 1L;
+        long nextLessonId = 1L;
+        for (int s = 0; s < 10; s++) {
+            SolverSubject subject = subjects.get(s);
+            int periods = subjectPeriods[s];
+            for (int c = 0; c < 20; c++) {
+                // Pick the teacher with minimum current weekly load (balanced 25-26 periods each)
+                int bestTeacherIdx = 0;
+                for (int t = 1; t < 30; t++) {
+                    if (teacherLoads[t] < teacherLoads[bestTeacherIdx]) {
+                        bestTeacherIdx = t;
+                    }
+                }
+                teacherLoads[bestTeacherIdx] += periods;
+
+                SolverTeacher teacher = teachers.get(bestTeacherIdx);
+                Long classId = classGroups.get(c).getId();
+                long lessonId = nextLessonId++;
+                for (int p = 0; p < periods; p++) {
+                    occurrences.add(LessonOccurrence.builder()
+                            .id(nextOccId++)
+                            .lessonId(lessonId)
+                            .occurrenceIndex(p)
+                            .teacher(teacher)
+                            .subject(subject)
+                            .classGroupIds(Set.of(classId))
+                            .maxPerDay(subjectMaxPerDay[s])
+                            .build());
+                }
+            }
+        }
+
+        ConstraintWeightOverrides<HardSoftScore> weightOverrides = ConstraintWeightOverrides.of(Map.of(
+                ConstraintCodes.SUBJECT_MAX_PER_DAY, HardSoftScore.ofSoft(10),
+                ConstraintCodes.HEAVY_SUBJECT_LAST_PERIOD, HardSoftScore.ofSoft(5),
+                ConstraintCodes.TEACHER_MINIMIZE_GAPS, HardSoftScore.ofSoft(3),
+                ConstraintCodes.TEACHER_BALANCE_LOAD, HardSoftScore.ofSoft(2)
+        ));
+
+        TimetableSolution problem = TimetableSolution.builder()
+                .teachers(teachers)
+                .classGroups(classGroups)
+                .subjects(subjects)
+                .timeSlots(timeSlots)
+                .teacherAvailabilities(availabilities)
+                .lessonOccurrences(occurrences)
+                .constraintWeightOverrides(weightOverrides)
+                .build();
+
+        SolverConfig solverConfig = new SolverConfig()
+                .withSolutionClass(TimetableSolution.class)
+                .withEntityClasses(LessonOccurrence.class)
+                .withConstraintProviderClass(TimetableConstraintProvider.class)
+                .withTerminationConfig(new TerminationConfig()
+                        .withSpentLimit(Duration.ofSeconds(15))
+                        .withUnimprovedSpentLimit(Duration.ofSeconds(5)));
+
+        Solver<TimetableSolution> solver = SolverFactory.<TimetableSolution>create(solverConfig).buildSolver();
+
+        long startMs = System.currentTimeMillis();
+        TimetableSolution solved = solver.solve(problem);
+        long elapsedMs = System.currentTimeMillis() - startMs;
+
+        System.out.printf("REALISTIC 30x20 SOLVE COMPLETE: occurrences=%d, elapsedMs=%d, score=%s%n",
+                solved.getLessonOccurrences().size(), elapsedMs, solved.getScore());
+
+        assertThat(solved.getScore()).isNotNull();
+        assertThat(solved.getScore().hardScore()).isZero();
+        assertThat(solved.getLessonOccurrences()).allSatisfy(occ -> assertThat(occ.getTimeSlot()).isNotNull());
+    }
+}
