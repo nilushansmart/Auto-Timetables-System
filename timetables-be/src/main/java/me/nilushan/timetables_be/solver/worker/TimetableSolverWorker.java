@@ -24,6 +24,7 @@ import me.nilushan.timetables_be.solver.dto.SolveJobEvent;
 import me.nilushan.timetables_be.solver.dto.SolveJobMessage;
 import me.nilushan.timetables_be.solver.queue.SolverQueueGateway;
 import me.nilushan.timetables_be.solver.service.TimetableSolverService;
+import me.nilushan.timetables_be.solver.service.impl.UnmetConstraintReportBuilder;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
@@ -54,6 +55,7 @@ public class TimetableSolverWorker {
     private final SolveJobRepository solveJobRepository;
     private final SchoolRepository schoolRepository;
     private final TimetableSolverService timetableSolverService;
+    private final UnmetConstraintReportBuilder unmetConstraintReportBuilder;
     private final SolverProperties properties;
     private final PlatformTransactionManager transactionManager;
     private final RedisMessageListenerContainer listenerContainer;
@@ -277,8 +279,12 @@ public class TimetableSolverWorker {
                 return;
             }
 
-            // 5. Persist TimetableVersion (DRAFT) + TimetableEntry rows and mark SolveJob DONE
+            // 5. Build broken-constraint report if infeasible, then persist TimetableVersion (DRAFT) + entries
             HardSoftScore finalScore = finalSolution.getScore() != null ? finalSolution.getScore() : HardSoftScore.ZERO;
+            String constraintReportJson = !finalScore.isFeasible()
+                    ? unmetConstraintReportBuilder.buildReportJson(finalSolution, prepared.classGroupMap())
+                    : null;
+
             List<PreSolveIssue> warnings = new ArrayList<>(prepared.preSolveCheck().warnings());
             TimetableSolverService.PersistedSolveResult persisted = timetableSolverService.persistSolvedSolution(
                     schoolId,
@@ -286,6 +292,7 @@ public class TimetableSolverWorker {
                     runningJob.getRequestedBy(),
                     jobId,
                     finalSolution,
+                    constraintReportJson,
                     warnings
             );
 

@@ -15,5 +15,6 @@ public record TimetableVersionResponse(
         Integer softScore,
         Long createdBy,
         OffsetDateTime createdAt,
-        OffsetDateTime publishedAt
+        OffsetDateTime publishedAt,
+        String constraintReport
 ) {}

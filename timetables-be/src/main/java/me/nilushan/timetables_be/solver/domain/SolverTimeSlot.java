@@ -22,8 +22,20 @@ public class SolverTimeSlot {
     private Long id;
     private short dayOfWeek;
     private short periodNo;
+    private boolean firstPeriodOfDay;
     private boolean lastPeriodOfDay;
     private int teachingPeriodIndexOnDay;
+
+    /**
+     * Checks whether this slot immediately follows {@code previous} on the same day
+     * with no intervening INTERVAL/ASSEMBLY/OTHER period.
+     */
+    public boolean isConsecutiveTeachingSlotAfter(SolverTimeSlot previous) {
+        return previous != null
+                && this.dayOfWeek == previous.dayOfWeek
+                && this.periodNo == previous.periodNo + 1
+                && this.teachingPeriodIndexOnDay == previous.teachingPeriodIndexOnDay + 1;
+    }
 
     @Override
     public String toString() {

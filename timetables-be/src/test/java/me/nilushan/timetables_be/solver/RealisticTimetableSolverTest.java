@@ -7,6 +7,7 @@ import ai.timefold.solver.core.api.solver.SolverFactory;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import me.nilushan.timetables_be.model.enums.AvailabilityKind;
+import me.nilushan.timetables_be.model.enums.RoomType;
 import me.nilushan.timetables_be.solver.constraints.ConstraintCodes;
 import me.nilushan.timetables_be.solver.constraints.TimetableConstraintProvider;
 import me.nilushan.timetables_be.solver.domain.*;
@@ -19,13 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Benchmark & feasibility verification on a realistic school dataset:
- * 30 teachers, 20 classes, 5 days x 8 periods (40 teaching slots/week), 760 lesson occurrences.
+ * 30 teachers, 20 classes, 25 rooms, 5 days x 8 periods (40 teaching slots/week), 760 occurrences.
  */
 class RealisticTimetableSolverTest {
 
     @Test
     void solveRealistic30Teachers20Classes_achievesZeroHardViolations() {
-        // 5 days x 8 TEACHING periods = 40 slots per week
         List<SolverTimeSlot> timeSlots = new ArrayList<>();
         long slotId = 1L;
         for (short d = 1; d <= 5; d++) {
@@ -34,13 +34,26 @@ class RealisticTimetableSolverTest {
                         .id(slotId++)
                         .dayOfWeek(d)
                         .periodNo((short) p)
+                        .firstPeriodOfDay(p == 1)
                         .lastPeriodOfDay(p == 8)
                         .teachingPeriodIndexOnDay(p - 1)
                         .build());
             }
         }
 
-        // 30 Teachers (max 30 periods/week, max 6 periods/day)
+        // 25 Rooms (20 classrooms + 3 science labs + 2 ICT labs)
+        List<SolverRoom> rooms = new ArrayList<>();
+        long roomId = 1L;
+        for (int r = 1; r <= 20; r++) {
+            rooms.add(SolverRoom.builder().id(roomId++).name("Classroom " + r).type(RoomType.CLASSROOM).capacity((short) 45).build());
+        }
+        for (int r = 1; r <= 3; r++) {
+            rooms.add(SolverRoom.builder().id(roomId++).name("Sci Lab " + r).type(RoomType.SCIENCE_LAB).capacity((short) 45).build());
+        }
+        for (int r = 1; r <= 2; r++) {
+            rooms.add(SolverRoom.builder().id(roomId++).name("ICT Lab " + r).type(RoomType.ICT_LAB).capacity((short) 45).build());
+        }
+
         List<SolverTeacher> teachers = new ArrayList<>();
         int[] teacherLoads = new int[30];
         for (long t = 1; t <= 30; t++) {
@@ -53,36 +66,28 @@ class RealisticTimetableSolverTest {
                     .build());
         }
 
-        // Add realistic teacher unavailabilities (each teacher unavailable for 2 slots per week)
         List<SolverTeacherAvailability> availabilities = new ArrayList<>();
         for (int t = 1; t <= 30; t++) {
             int slotIdx1 = (t * 3) % timeSlots.size();
             int slotIdx2 = (t * 7 + 5) % timeSlots.size();
             availabilities.add(SolverTeacherAvailability.builder()
-                    .teacherId((long) t)
-                    .timeSlotId(timeSlots.get(slotIdx1).getId())
-                    .kind(AvailabilityKind.UNAVAILABLE)
-                    .build());
+                    .teacherId((long) t).timeSlotId(timeSlots.get(slotIdx1).getId()).kind(AvailabilityKind.UNAVAILABLE).build());
             if (slotIdx2 != slotIdx1) {
                 availabilities.add(SolverTeacherAvailability.builder()
-                        .teacherId((long) t)
-                        .timeSlotId(timeSlots.get(slotIdx2).getId())
-                        .kind(AvailabilityKind.UNAVAILABLE)
-                        .build());
+                        .teacherId((long) t).timeSlotId(timeSlots.get(slotIdx2).getId()).kind(AvailabilityKind.UNAVAILABLE).build());
             }
         }
 
-        // 20 Classes
         List<SolverClassGroup> classGroups = new ArrayList<>();
         for (long c = 1; c <= 20; c++) {
             classGroups.add(SolverClassGroup.builder()
                     .id(c)
                     .name("Grade " + (6 + ((c - 1) / 4)) + "-" + (char) ('A' + ((c - 1) % 4)))
                     .gradeId(1L + ((c - 1) / 4))
+                    .studentCount((short) 38)
                     .build());
         }
 
-        // 10 Subjects (Mathematics, Science & ICT marked heavy)
         List<SolverSubject> subjects = List.of(
                 SolverSubject.builder().id(1L).code("MATH").nameEn("Mathematics").heavy(true).build(),
                 SolverSubject.builder().id(2L).code("SCI").nameEn("Science").heavy(true).build(),
@@ -95,11 +100,9 @@ class RealisticTimetableSolverTest {
                 SolverSubject.builder().id(9L).code("HEA").nameEn("Health & PE").heavy(false).build(),
                 SolverSubject.builder().id(10L).code("ART").nameEn("Aesthetic").heavy(false).practical(true).build()
         );
-        // Periods per week per class = 6+6+5+5+3+3+3+3+2+2 = 38 periods/week (out of 40 slots)
         int[] subjectPeriods = {6, 6, 5, 5, 3, 3, 3, 3, 2, 2};
         short[] subjectMaxPerDay = {2, 2, 1, 1, 1, 1, 1, 1, 1, 1};
 
-        // Total lessons = 200 -> 760 occurrences distributed across 30 teachers (~25-26 periods/teacher <= 30 max)
         List<LessonOccurrence> occurrences = new ArrayList<>();
         long nextOccId = 1L;
         long nextLessonId = 1L;
@@ -107,7 +110,6 @@ class RealisticTimetableSolverTest {
             SolverSubject subject = subjects.get(s);
             int periods = subjectPeriods[s];
             for (int c = 0; c < 20; c++) {
-                // Pick the teacher with minimum current weekly load (balanced 25-26 periods each)
                 int bestTeacherIdx = 0;
                 for (int t = 1; t < 30; t++) {
                     if (teacherLoads[t] < teacherLoads[bestTeacherIdx]) {
@@ -128,6 +130,7 @@ class RealisticTimetableSolverTest {
                             .subject(subject)
                             .classGroupIds(Set.of(classId))
                             .maxPerDay(subjectMaxPerDay[s])
+                            .requiredCapacity(38)
                             .build());
                 }
             }
@@ -145,6 +148,7 @@ class RealisticTimetableSolverTest {
                 .classGroups(classGroups)
                 .subjects(subjects)
                 .timeSlots(timeSlots)
+                .rooms(rooms)
                 .teacherAvailabilities(availabilities)
                 .lessonOccurrences(occurrences)
                 .constraintWeightOverrides(weightOverrides)
@@ -169,6 +173,9 @@ class RealisticTimetableSolverTest {
 
         assertThat(solved.getScore()).isNotNull();
         assertThat(solved.getScore().hardScore()).isZero();
-        assertThat(solved.getLessonOccurrences()).allSatisfy(occ -> assertThat(occ.getTimeSlot()).isNotNull());
+        assertThat(solved.getLessonOccurrences()).allSatisfy(occ -> {
+            assertThat(occ.getTimeSlot()).isNotNull();
+            assertThat(occ.getRoom()).isNotNull();
+        });
     }
 }

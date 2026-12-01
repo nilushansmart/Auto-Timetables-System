@@ -18,4 +18,6 @@ public class SolverClassGroup {
     private String name;
     private Long gradeId;
     private Long streamId;
+    private Long classTeacherId;
+    private Short studentCount;
 }

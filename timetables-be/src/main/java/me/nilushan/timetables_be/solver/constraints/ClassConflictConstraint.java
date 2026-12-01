@@ -7,8 +7,9 @@ import ai.timefold.solver.core.api.score.stream.Joiners;
 import me.nilushan.timetables_be.solver.domain.LessonOccurrence;
 
 /**
- * Hard constraint (FR-5.2): A class attends at most one lesson occurrence per time slot.
- * Designed with LessonOccurrence#sameLessonGroup extension point for future basket/religion splits.
+ * Hard constraint (FR-5.2): A class attends at most one lesson per time slot,
+ * except different lessons belonging to the same parallel group (religion split,
+ * O/L basket, A/L stream elective).
  */
 public class ClassConflictConstraint {
 
@@ -16,7 +17,7 @@ public class ClassConflictConstraint {
         return constraintFactory
                 .forEachUniquePair(LessonOccurrence.class,
                         Joiners.equal(LessonOccurrence::getTimeSlot),
-                        Joiners.filtering(LessonOccurrence::sharesClassWith))
+                        Joiners.filtering((a, b) -> a.sharesClassWith(b) && !a.sameParallelGroupWithDifferentLesson(b)))
                 .penalize(HardSoftScore.ONE_HARD)
                 .asConstraint(ConstraintCodes.CLASS_CONFLICT);
     }

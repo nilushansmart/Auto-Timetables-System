@@ -40,16 +40,27 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             ConstraintCodes.CLASS_CONFLICT,
             ConstraintCodes.TEACHER_UNAVAILABLE,
             ConstraintCodes.TEACHER_MAX_PERIODS_DAY,
+            ConstraintCodes.PARALLEL_GROUP_SYNC,
+            ConstraintCodes.DOUBLE_PERIOD,
+            ConstraintCodes.ROOM_CONFLICT,
+            ConstraintCodes.ROOM_REQUIREMENT,
+            ConstraintCodes.ROOM_CAPACITY,
             ConstraintCodes.SUBJECT_MAX_PER_DAY,
             ConstraintCodes.HEAVY_SUBJECT_LAST_PERIOD,
             ConstraintCodes.TEACHER_MINIMIZE_GAPS,
-            ConstraintCodes.TEACHER_BALANCE_LOAD
+            ConstraintCodes.TEACHER_BALANCE_LOAD,
+            ConstraintCodes.TEACHER_PREFERRED_SLOT,
+            ConstraintCodes.CLASS_TEACHER_FIRST_PERIOD,
+            ConstraintCodes.AVOID_SAME_SUBJECT_TWICE_DAY
     );
 
     private final TermRepository termRepository;
     private final TimeSlotRepository timeSlotRepository;
+    private final RoomRepository roomRepository;
     private final LessonRepository lessonRepository;
     private final LessonClassRepository lessonClassRepository;
+    private final SubjectBasketRepository subjectBasketRepository;
+    private final BasketSubjectRepository basketSubjectRepository;
     private final TeacherRepository teacherRepository;
     private final TeacherAvailabilityRepository teacherAvailabilityRepository;
     private final SubjectRepository subjectRepository;
@@ -67,8 +78,11 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
         LoadedSchoolData data = loadSchoolDataInReadTx(schoolId, termId);
         return preSolveValidator.validate(
                 data.teachingSlots(),
+                data.rooms(),
                 data.lessons(),
                 data.lessonClassIdsMap(),
+                data.lessonRequiredCapacityMap(),
+                data.lessonParallelGroupKeyMap(),
                 data.teacherMap(),
                 data.classGroupMap(),
                 data.subjectMap(),
@@ -81,15 +95,23 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
         LoadedSchoolData data = loadSchoolDataInReadTx(schoolId, termId);
         PreSolveCheckResult checkResult = preSolveValidator.validate(
                 data.teachingSlots(),
+                data.rooms(),
                 data.lessons(),
                 data.lessonClassIdsMap(),
+                data.lessonRequiredCapacityMap(),
+                data.lessonParallelGroupKeyMap(),
                 data.teacherMap(),
                 data.classGroupMap(),
                 data.subjectMap(),
                 data.availabilities()
         );
-        TimetableSolution problem = checkResult.valid() ? buildPlanningProblem(data) : null;
-        return new PreparedSolveProblem(data.term(), checkResult, problem);
+        if (!checkResult.valid()) {
+            return new PreparedSolveProblem(data.term(), checkResult, null, Map.of());
+        }
+        TimetableSolution problem = buildPlanningProblem(data);
+        Map<Long, SolverClassGroup> cgMap = problem.getClassGroups().stream()
+                .collect(Collectors.toMap(SolverClassGroup::getId, Function.identity()));
+        return new PreparedSolveProblem(data.term(), checkResult, problem, cgMap);
     }
 
     @Override
@@ -99,6 +121,7 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             Long createdByUserId,
             Long solveJobId,
             TimetableSolution solved,
+            String constraintReportJson,
             List<PreSolveIssue> warnings
     ) {
         HardSoftScore score = solved.getScore() != null ? solved.getScore() : HardSoftScore.ZERO;
@@ -116,6 +139,7 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                     .hardScore(score.hardScore())
                     .softScore(score.softScore())
                     .createdBy(createdByUserId)
+                    .constraintReport(constraintReportJson)
                     .build();
 
             TimetableVersion savedVersion = timetableVersionRepository.save(version);
@@ -135,13 +159,14 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                     skippedDuplicates++;
                     continue;
                 }
+                Long resolvedRoomId = occ.getRoom() != null ? occ.getRoom().getId() : occ.getFixedRoomId();
                 entries.add(TimetableEntry.builder()
                         .schoolId(schoolId)
                         .versionId(savedVersion.getId())
                         .lessonId(occ.getLessonId())
                         .timeSlotId(occ.getTimeSlot().getId())
-                        .roomId(occ.getFixedRoomId())
-                        .isPinned(false)
+                        .roomId(resolvedRoomId)
+                        .isPinned(occ.isPinned())
                         .build());
             }
 
@@ -171,15 +196,8 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                     .filter(s -> s.getSlotType() == SlotType.TEACHING)
                     .toList();
 
+            List<Room> rooms = roomRepository.findBySchoolIdOrderByTypeAscNameAsc(schoolId);
             List<Lesson> lessons = lessonRepository.findBySchoolIdAndAcademicYearId(schoolId, term.getAcademicYearId());
-
-            Map<Long, Set<Long>> lessonClassIdsMap = new HashMap<>();
-            for (Lesson lesson : lessons) {
-                Set<Long> classIds = lessonClassRepository.findByIdLessonId(lesson.getId()).stream()
-                        .map(lc -> lc.getId().getClassGroupId())
-                        .collect(Collectors.toCollection(LinkedHashSet::new));
-                lessonClassIdsMap.put(lesson.getId(), classIds);
-            }
 
             List<Teacher> teachers = teacherRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent();
             Map<Long, Teacher> teacherMap = teachers.stream()
@@ -193,6 +211,66 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             Map<Long, Subject> subjectMap = subjects.stream()
                     .collect(Collectors.toMap(Subject::getId, Function.identity()));
 
+            // Load O/L subject baskets: (gradeId, subjectId) -> basketId
+            List<SubjectBasket> baskets = subjectBasketRepository.findBySchoolId(schoolId);
+            Map<GradeSubjectKey, Long> basketByGradeAndSubject = new HashMap<>();
+            if (!baskets.isEmpty()) {
+                Map<Long, SubjectBasket> basketById = baskets.stream()
+                        .collect(Collectors.toMap(SubjectBasket::getId, Function.identity()));
+                List<BasketSubject> basketSubjects = basketSubjectRepository.findByIdBasketIdIn(basketById.keySet());
+                for (BasketSubject bs : basketSubjects) {
+                    SubjectBasket sb = basketById.get(bs.getId().getBasketId());
+                    if (sb != null) {
+                        basketByGradeAndSubject.put(
+                                new GradeSubjectKey(sb.getGradeId(), bs.getId().getSubjectId()),
+                                sb.getId()
+                        );
+                    }
+                }
+            }
+
+            Map<Long, Set<Long>> lessonClassIdsMap = new HashMap<>();
+            Map<Long, Integer> lessonRequiredCapacityMap = new HashMap<>();
+            Map<Long, String> lessonParallelGroupKeyMap = new HashMap<>();
+
+            for (Lesson lesson : lessons) {
+                List<LessonClass> lcs = lessonClassRepository.findByIdLessonId(lesson.getId());
+                Set<Long> classIds = lcs.stream()
+                        .map(lc -> lc.getId().getClassGroupId())
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+                lessonClassIdsMap.put(lesson.getId(), classIds);
+
+                int requiredCap = 0;
+                Long gradeId = null;
+                boolean singleGrade = true;
+                for (LessonClass lc : lcs) {
+                    ClassGroup cg = classGroupMap.get(lc.getId().getClassGroupId());
+                    if (lc.getStudentCount() != null) {
+                        requiredCap += lc.getStudentCount();
+                    } else if (cg != null && cg.getStudentCount() != null) {
+                        requiredCap += cg.getStudentCount();
+                    }
+                    if (cg != null) {
+                        if (gradeId == null) {
+                            gradeId = cg.getGradeId();
+                        } else if (!gradeId.equals(cg.getGradeId())) {
+                            singleGrade = false;
+                        }
+                    }
+                }
+                lessonRequiredCapacityMap.put(lesson.getId(), requiredCap);
+
+                // Parallel group key: explicit lesson_group takes precedence, then grade-level O/L subject_basket
+                if (lesson.getLessonGroupId() != null) {
+                    lessonParallelGroupKeyMap.put(lesson.getId(), "GROUP:" + lesson.getLessonGroupId());
+                } else if (singleGrade && gradeId != null) {
+                    Long basketId = basketByGradeAndSubject.get(new GradeSubjectKey(gradeId, lesson.getSubjectId()));
+                    if (basketId != null) {
+                        lessonParallelGroupKeyMap.put(lesson.getId(), "BASKET:" + basketId);
+                    }
+                }
+            }
+
             List<TeacherAvailability> availabilities = new ArrayList<>();
             for (Teacher t : teachers) {
                 availabilities.addAll(teacherAvailabilityRepository.findByIdTeacherId(t.getId()));
@@ -200,16 +278,26 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
 
             List<ConstraintConfig> constraintConfigs = constraintConfigRepository.findBySchoolId(schoolId);
 
+            // Load pinned entries from latest version of this term (if any)
+            List<TimetableEntry> pinnedEntries = timetableVersionRepository
+                    .findFirstBySchoolIdAndTermIdOrderByCreatedAtDesc(schoolId, termId)
+                    .map(v -> timetableEntryRepository.findByVersionIdAndIsPinnedTrue(v.getId()))
+                    .orElse(List.of());
+
             return new LoadedSchoolData(
                     term,
                     teachingSlots,
+                    rooms,
                     lessons,
                     lessonClassIdsMap,
+                    lessonRequiredCapacityMap,
+                    lessonParallelGroupKeyMap,
                     teacherMap,
                     classGroupMap,
                     subjectMap,
                     availabilities,
-                    constraintConfigs
+                    constraintConfigs,
+                    pinnedEntries
             );
         });
     }
@@ -219,6 +307,7 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                 .collect(Collectors.groupingBy(TimeSlot::getDayOfWeek));
 
         List<SolverTimeSlot> solverTimeSlots = new ArrayList<>(data.teachingSlots().size());
+        Map<Long, SolverTimeSlot> solverTimeSlotById = new HashMap<>();
         for (Map.Entry<Short, List<TimeSlot>> dayEntry : slotsByDay.entrySet()) {
             List<TimeSlot> daySlots = dayEntry.getValue().stream()
                     .sorted(Comparator.comparing(TimeSlot::getPeriodNo))
@@ -226,17 +315,33 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             int size = daySlots.size();
             for (int idx = 0; idx < size; idx++) {
                 TimeSlot ts = daySlots.get(idx);
-                solverTimeSlots.add(SolverTimeSlot.builder()
+                SolverTimeSlot sts = SolverTimeSlot.builder()
                         .id(ts.getId())
                         .dayOfWeek(ts.getDayOfWeek())
                         .periodNo(ts.getPeriodNo())
+                        .firstPeriodOfDay(idx == 0)
                         .lastPeriodOfDay(idx == size - 1)
                         .teachingPeriodIndexOnDay(idx)
-                        .build());
+                        .build();
+                solverTimeSlots.add(sts);
+                solverTimeSlotById.put(sts.getId(), sts);
             }
         }
         solverTimeSlots.sort(Comparator.comparing(SolverTimeSlot::getDayOfWeek)
                 .thenComparing(SolverTimeSlot::getPeriodNo));
+
+        List<SolverRoom> solverRooms = new ArrayList<>(data.rooms().size());
+        Map<Long, SolverRoom> solverRoomById = new HashMap<>();
+        for (Room r : data.rooms()) {
+            SolverRoom sr = SolverRoom.builder()
+                    .id(r.getId())
+                    .name(r.getName())
+                    .type(r.getType())
+                    .capacity(r.getCapacity())
+                    .build();
+            solverRooms.add(sr);
+            solverRoomById.put(sr.getId(), sr);
+        }
 
         Map<Long, SolverTeacher> solverTeacherMap = new LinkedHashMap<>();
         for (Teacher t : data.teacherMap().values()) {
@@ -255,6 +360,8 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                         .name(cg.getName())
                         .gradeId(cg.getGradeId())
                         .streamId(cg.getStreamId())
+                        .classTeacherId(cg.getClassTeacherId())
+                        .studentCount(cg.getStudentCount())
                         .build())
                 .toList();
 
@@ -280,6 +387,16 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                         .build())
                 .toList();
 
+        // Count lessons in each parallel group so ParallelGroupSyncConstraint knows expected simultaneous lessons
+        Map<String, Integer> groupLessonCounts = new HashMap<>();
+        for (String groupKey : data.lessonParallelGroupKeyMap().values()) {
+            groupLessonCounts.merge(groupKey, 1, Integer::sum);
+        }
+
+        // Index pinned entries by lessonId
+        Map<Long, List<TimetableEntry>> pinnedByLessonId = data.pinnedEntries().stream()
+                .collect(Collectors.groupingBy(TimetableEntry::getLessonId));
+
         List<LessonOccurrence> occurrences = new ArrayList<>();
         long nextOccurrenceId = 1L;
         for (Lesson lesson : data.lessons()) {
@@ -288,8 +405,47 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             Set<Long> classGroupIds = Collections.unmodifiableSet(
                     data.lessonClassIdsMap().getOrDefault(lesson.getId(), Set.of())
             );
+            boolean taughtByClassTeacher = classGroupIds.stream().anyMatch(cid -> {
+                ClassGroup cg = data.classGroupMap().get(cid);
+                return cg != null && lesson.getTeacherId().equals(cg.getClassTeacherId());
+            });
+
+            String parallelGroupKey = data.lessonParallelGroupKeyMap().get(lesson.getId());
+            int parallelCount = parallelGroupKey != null ? groupLessonCounts.getOrDefault(parallelGroupKey, 1) : 0;
+            int requiredCap = data.lessonRequiredCapacityMap().getOrDefault(lesson.getId(), 0);
+
             int periods = lesson.getPeriodsPerWeek();
+            short blockSize = lesson.getBlockSize() != null ? lesson.getBlockSize() : 1;
+            int fullBlocks = blockSize >= 2 ? (periods / blockSize) : 0;
+            int blockedLimit = fullBlocks * blockSize;
+
+            List<TimetableEntry> lessonPinnedEntries = pinnedByLessonId.getOrDefault(lesson.getId(), List.of());
+
             for (int i = 0; i < periods; i++) {
+                String blockGroupKey = null;
+                int blockInnerIndex = 0;
+                if (blockSize >= 2 && i < blockedLimit) {
+                    blockGroupKey = lesson.getId() + ":" + (i / blockSize);
+                    blockInnerIndex = i % blockSize;
+                }
+
+                boolean isPinned = false;
+                SolverTimeSlot pinnedSlot = null;
+                SolverRoom pinnedRoom = null;
+                if (i < lessonPinnedEntries.size()) {
+                    TimetableEntry pe = lessonPinnedEntries.get(i);
+                    SolverTimeSlot candidateSlot = solverTimeSlotById.get(pe.getTimeSlotId());
+                    if (candidateSlot != null) {
+                        isPinned = true;
+                        pinnedSlot = candidateSlot;
+                        if (pe.getRoomId() != null) {
+                            pinnedRoom = solverRoomById.get(pe.getRoomId());
+                        } else if (lesson.getFixedRoomId() != null) {
+                            pinnedRoom = solverRoomById.get(lesson.getFixedRoomId());
+                        }
+                    }
+                }
+
                 occurrences.add(LessonOccurrence.builder()
                         .id(nextOccurrenceId++)
                         .lessonId(lesson.getId())
@@ -299,10 +455,18 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                         .classGroupIds(classGroupIds)
                         .maxPerDay(lesson.getMaxPerDay() != null ? lesson.getMaxPerDay() : 2)
                         .lessonGroupId(lesson.getLessonGroupId())
-                        .blockSize(lesson.getBlockSize() != null ? lesson.getBlockSize() : 1)
+                        .parallelGroupKey(parallelGroupKey)
+                        .parallelGroupLessonCount(parallelCount)
+                        .blockSize(blockSize)
+                        .blockGroupKey(blockGroupKey)
+                        .blockInnerIndex(blockInnerIndex)
                         .requiredRoomType(lesson.getRequiredRoomType())
                         .fixedRoomId(lesson.getFixedRoomId())
-                        .pinned(false)
+                        .requiredCapacity(requiredCap)
+                        .taughtByClassTeacher(taughtByClassTeacher)
+                        .pinned(isPinned)
+                        .timeSlot(pinnedSlot)
+                        .room(pinnedRoom)
                         .build());
             }
         }
@@ -314,6 +478,7 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                 .classGroups(solverClassGroups)
                 .subjects(new ArrayList<>(solverSubjectMap.values()))
                 .timeSlots(solverTimeSlots)
+                .rooms(solverRooms)
                 .teacherAvailabilities(solverAvailabilities)
                 .lessonOccurrences(occurrences)
                 .constraintWeightOverrides(weightOverrides)
@@ -330,6 +495,12 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                 HardSoftScore.ofSoft(ConstraintCodes.DEFAULT_TEACHER_MINIMIZE_GAPS_WEIGHT));
         overrides.put(ConstraintCodes.TEACHER_BALANCE_LOAD,
                 HardSoftScore.ofSoft(ConstraintCodes.DEFAULT_TEACHER_BALANCE_LOAD_WEIGHT));
+        overrides.put(ConstraintCodes.TEACHER_PREFERRED_SLOT,
+                HardSoftScore.ofSoft(ConstraintCodes.DEFAULT_TEACHER_PREFERRED_SLOT_WEIGHT));
+        overrides.put(ConstraintCodes.CLASS_TEACHER_FIRST_PERIOD,
+                HardSoftScore.ofSoft(ConstraintCodes.DEFAULT_CLASS_TEACHER_FIRST_PERIOD_WEIGHT));
+        overrides.put(ConstraintCodes.AVOID_SAME_SUBJECT_TWICE_DAY,
+                HardSoftScore.ofSoft(ConstraintCodes.DEFAULT_AVOID_SAME_SUBJECT_TWICE_DAY_WEIGHT));
 
         if (configs != null) {
             for (ConstraintConfig cfg : configs) {
@@ -410,16 +581,22 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
         return schoolId;
     }
 
+    private record GradeSubjectKey(Long gradeId, Long subjectId) {}
+
     private record LoadedSchoolData(
             Term term,
             List<TimeSlot> teachingSlots,
+            List<Room> rooms,
             List<Lesson> lessons,
             Map<Long, Set<Long>> lessonClassIdsMap,
+            Map<Long, Integer> lessonRequiredCapacityMap,
+            Map<Long, String> lessonParallelGroupKeyMap,
             Map<Long, Teacher> teacherMap,
             Map<Long, ClassGroup> classGroupMap,
             Map<Long, Subject> subjectMap,
             List<TeacherAvailability> availabilities,
-            List<ConstraintConfig> constraintConfigs
+            List<ConstraintConfig> constraintConfigs,
+            List<TimetableEntry> pinnedEntries
     ) {}
 
     private record HeavySubjectMatcher(Set<String> codes, Set<String> keywords) {

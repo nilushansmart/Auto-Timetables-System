@@ -225,7 +225,8 @@ public class TimetableServiceImpl implements TimetableService {
                 v.getSoftScore(),
                 v.getCreatedBy(),
                 v.getCreatedAt(),
-                v.getPublishedAt()
+                v.getPublishedAt(),
+                v.getConstraintReport()
         );
     }
 

@@ -42,6 +42,11 @@ public class TimetableSolution {
     private List<SolverTimeSlot> timeSlots = Collections.emptyList();
 
     @ProblemFactCollectionProperty
+    @ValueRangeProvider(id = "roomRange")
+    @Builder.Default
+    private List<SolverRoom> rooms = Collections.emptyList();
+
+    @ProblemFactCollectionProperty
     @Builder.Default
     private List<SolverTeacherAvailability> teacherAvailabilities = Collections.emptyList();
 

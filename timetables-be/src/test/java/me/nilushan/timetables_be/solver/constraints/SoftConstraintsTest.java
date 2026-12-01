@@ -6,6 +6,7 @@ import ai.timefold.solver.core.api.solver.SolutionManager;
 import ai.timefold.solver.core.api.solver.SolverFactory;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.test.api.score.stream.ConstraintVerifier;
+import me.nilushan.timetables_be.model.enums.AvailabilityKind;
 import me.nilushan.timetables_be.solver.domain.*;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +33,6 @@ class SoftConstraintsTest {
         LessonOccurrence o2 = LessonOccurrence.builder().id(2L).lessonId(10L).maxPerDay((short) 1).teacher(t).subject(s).classGroupIds(Set.of(1L)).timeSlot(p2).build();
         LessonOccurrence o3 = LessonOccurrence.builder().id(3L).lessonId(10L).maxPerDay((short) 1).teacher(t).subject(s).classGroupIds(Set.of(1L)).timeSlot(p3).build();
 
-        // 3 occurrences on day 1 with maxPerDay=1 => excess match weight = 2 (score -20soft)
         constraintVerifier.verifyThat(TimetableConstraintProvider::subjectMaxPerDay)
                 .given(o1, o2, o3)
                 .penalizesBy(2);
@@ -51,7 +51,6 @@ class SoftConstraintsTest {
         LessonOccurrence lightInLast = LessonOccurrence.builder().id(2L).lessonId(11L).teacher(t).subject(art).classGroupIds(Set.of(2L)).timeSlot(lastSlot).build();
         LessonOccurrence heavyInMorning = LessonOccurrence.builder().id(3L).lessonId(12L).teacher(t).subject(math).classGroupIds(Set.of(3L)).timeSlot(morningSlot).build();
 
-        // Only 1 match (heavyInLast) => match weight 1 (score -5soft)
         constraintVerifier.verifyThat(TimetableConstraintProvider::heavySubjectLastPeriod)
                 .given(heavyInLast, lightInLast, heavyInMorning)
                 .penalizesBy(1);
@@ -62,14 +61,12 @@ class SoftConstraintsTest {
         SolverTeacher t = SolverTeacher.builder().id(1L).fullName("Kamal").build();
         SolverSubject s = SolverSubject.builder().id(1L).code("ENG").nameEn("English").build();
 
-        // Period 1 (idx 0) and Period 6 (idx 4, after an interval so periodNo differs, but teaching index 0 and 4 -> 3 teaching gaps!)
         SolverTimeSlot idx0 = SolverTimeSlot.builder().id(1L).dayOfWeek((short) 1).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
         SolverTimeSlot idx4 = SolverTimeSlot.builder().id(6L).dayOfWeek((short) 1).periodNo((short) 6).teachingPeriodIndexOnDay(4).build();
 
         LessonOccurrence o1 = LessonOccurrence.builder().id(1L).lessonId(10L).teacher(t).subject(s).classGroupIds(Set.of(1L)).timeSlot(idx0).build();
         LessonOccurrence o2 = LessonOccurrence.builder().id(2L).lessonId(11L).teacher(t).subject(s).classGroupIds(Set.of(2L)).timeSlot(idx4).build();
 
-        // Span = 4 - 0 + 1 = 5; occupied = 2; gaps = 3 (match weight 3, score -9soft)
         constraintVerifier.verifyThat(TimetableConstraintProvider::teacherGaps)
                 .given(o1, o2)
                 .penalizesBy(3);
@@ -85,7 +82,6 @@ class SoftConstraintsTest {
         SolverTimeSlot d1p3 = SolverTimeSlot.builder().id(3L).dayOfWeek((short) 1).periodNo((short) 3).teachingPeriodIndexOnDay(2).build();
         SolverTimeSlot d2p1 = SolverTimeSlot.builder().id(4L).dayOfWeek((short) 2).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
 
-        // Concentrated: 3 on day 1 => match weight 3*(2)/2 = 3 (score -6soft)
         LessonOccurrence o1 = LessonOccurrence.builder().id(1L).lessonId(10L).teacher(t).subject(s).classGroupIds(Set.of(1L)).timeSlot(d1p1).build();
         LessonOccurrence o2 = LessonOccurrence.builder().id(2L).lessonId(11L).teacher(t).subject(s).classGroupIds(Set.of(2L)).timeSlot(d1p2).build();
         LessonOccurrence o3 = LessonOccurrence.builder().id(3L).lessonId(12L).teacher(t).subject(s).classGroupIds(Set.of(3L)).timeSlot(d1p3).build();
@@ -94,11 +90,69 @@ class SoftConstraintsTest {
                 .given(o1, o2, o3)
                 .penalizesBy(3);
 
-        // Spread: 2 on day 1, 1 on day 2 => match weight 2*(1)/2 = 1 (score -2soft)
         LessonOccurrence o3Moved = LessonOccurrence.builder().id(3L).lessonId(12L).teacher(t).subject(s).classGroupIds(Set.of(3L)).timeSlot(d2p1).build();
         constraintVerifier.verifyThat(TimetableConstraintProvider::teacherLoadBalance)
                 .given(o1, o2, o3Moved)
                 .penalizesBy(1);
+    }
+
+    @Test
+    void teacherPreferredSlot_rewardsPreferredSlotPlacement() {
+        SolverTeacher t = SolverTeacher.builder().id(1L).fullName("Kamal").build();
+        SolverSubject s = SolverSubject.builder().id(1L).code("ENG").nameEn("English").build();
+        SolverTimeSlot prefSlot = SolverTimeSlot.builder().id(1L).dayOfWeek((short) 1).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
+        SolverTimeSlot normalSlot = SolverTimeSlot.builder().id(2L).dayOfWeek((short) 1).periodNo((short) 2).teachingPeriodIndexOnDay(1).build();
+
+        SolverTeacherAvailability pref = SolverTeacherAvailability.builder()
+                .teacherId(1L).timeSlotId(1L).kind(AvailabilityKind.PREFERRED).build();
+
+        LessonOccurrence inPref = LessonOccurrence.builder().id(1L).lessonId(10L).teacher(t).subject(s).timeSlot(prefSlot).build();
+        LessonOccurrence inNormal = LessonOccurrence.builder().id(2L).lessonId(11L).teacher(t).subject(s).timeSlot(normalSlot).build();
+
+        constraintVerifier.verifyThat(TimetableConstraintProvider::teacherPreferredSlot)
+                .given(inPref, inNormal, pref)
+                .rewardsWith(1);
+    }
+
+    @Test
+    void classTeacherFirstPeriod_rewardsClassTeacherInPeriodOne() {
+        SolverTeacher t = SolverTeacher.builder().id(1L).fullName("Kamal").build();
+        SolverSubject s = SolverSubject.builder().id(1L).code("SIN").nameEn("Sinhala").build();
+        SolverTimeSlot p1 = SolverTimeSlot.builder().id(1L).dayOfWeek((short) 1).periodNo((short) 1).firstPeriodOfDay(true).teachingPeriodIndexOnDay(0).build();
+        SolverTimeSlot p2 = SolverTimeSlot.builder().id(2L).dayOfWeek((short) 1).periodNo((short) 2).firstPeriodOfDay(false).teachingPeriodIndexOnDay(1).build();
+
+        LessonOccurrence homeroomP1 = LessonOccurrence.builder().id(1L).lessonId(10L).teacher(t).subject(s).taughtByClassTeacher(true).timeSlot(p1).build();
+        LessonOccurrence nonHomeroomP1 = LessonOccurrence.builder().id(2L).lessonId(11L).teacher(t).subject(s).taughtByClassTeacher(false).timeSlot(p1).build();
+        LessonOccurrence homeroomP2 = LessonOccurrence.builder().id(3L).lessonId(10L).teacher(t).subject(s).taughtByClassTeacher(true).timeSlot(p2).build();
+
+        constraintVerifier.verifyThat(TimetableConstraintProvider::classTeacherFirstPeriod)
+                .given(homeroomP1, nonHomeroomP1, homeroomP2)
+                .rewardsWith(1);
+    }
+
+    @Test
+    void avoidSameSubjectTwicePerDay_penalizesSeparatePeriodsUnlessDoublePeriod() {
+        SolverTeacher t = SolverTeacher.builder().id(1L).fullName("Kamal").build();
+        SolverSubject math = SolverSubject.builder().id(1L).code("MATH").nameEn("Mathematics").build();
+        SolverTimeSlot p1 = SolverTimeSlot.builder().id(1L).dayOfWeek((short) 1).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
+        SolverTimeSlot p2 = SolverTimeSlot.builder().id(2L).dayOfWeek((short) 1).periodNo((short) 2).teachingPeriodIndexOnDay(1).build();
+        SolverTimeSlot p6 = SolverTimeSlot.builder().id(6L).dayOfWeek((short) 1).periodNo((short) 6).teachingPeriodIndexOnDay(4).build();
+
+        // Separate single periods of lesson 10 on day 1 -> penalized
+        LessonOccurrence singleA = LessonOccurrence.builder().id(1L).lessonId(10L).teacher(t).subject(math).timeSlot(p1).build();
+        LessonOccurrence singleB = LessonOccurrence.builder().id(2L).lessonId(10L).teacher(t).subject(math).timeSlot(p6).build();
+
+        constraintVerifier.verifyThat(TimetableConstraintProvider::avoidSameSubjectTwicePerDay)
+                .given(singleA, singleB)
+                .penalizesBy(1);
+
+        // Double period block on day 1 -> NOT penalized!
+        LessonOccurrence doubleA = LessonOccurrence.builder().id(3L).lessonId(11L).blockSize((short) 2).blockGroupKey("11:0").blockInnerIndex(0).teacher(t).subject(math).timeSlot(p1).build();
+        LessonOccurrence doubleB = LessonOccurrence.builder().id(4L).lessonId(11L).blockSize((short) 2).blockGroupKey("11:0").blockInnerIndex(1).teacher(t).subject(math).timeSlot(p2).build();
+
+        constraintVerifier.verifyThat(TimetableConstraintProvider::avoidSameSubjectTwicePerDay)
+                .given(doubleA, doubleB)
+                .hasNoImpact();
     }
 
     @Test
@@ -117,7 +171,10 @@ class SoftConstraintsTest {
                         ConstraintCodes.HEAVY_SUBJECT_LAST_PERIOD, HardSoftScore.ofSoft(25),
                         ConstraintCodes.SUBJECT_MAX_PER_DAY, HardSoftScore.ZERO,
                         ConstraintCodes.TEACHER_MINIMIZE_GAPS, HardSoftScore.ZERO,
-                        ConstraintCodes.TEACHER_BALANCE_LOAD, HardSoftScore.ZERO
+                        ConstraintCodes.TEACHER_BALANCE_LOAD, HardSoftScore.ZERO,
+                        ConstraintCodes.TEACHER_PREFERRED_SLOT, HardSoftScore.ZERO,
+                        ConstraintCodes.CLASS_TEACHER_FIRST_PERIOD, HardSoftScore.ZERO,
+                        ConstraintCodes.AVOID_SAME_SUBJECT_TWICE_DAY, HardSoftScore.ZERO
                 )))
                 .build();
 

@@ -14,8 +14,11 @@ public interface PreSolveValidator {
 
     PreSolveCheckResult validate(
             List<TimeSlot> teachingSlots,
+            List<Room> rooms,
             List<Lesson> lessons,
             Map<Long, Set<Long>> lessonClassIdsMap,
+            Map<Long, Integer> lessonRequiredCapacityMap,
+            Map<Long, String> lessonParallelGroupKeyMap,
             Map<Long, Teacher> teacherMap,
             Map<Long, ClassGroup> classGroupMap,
             Map<Long, Subject> subjectMap,
