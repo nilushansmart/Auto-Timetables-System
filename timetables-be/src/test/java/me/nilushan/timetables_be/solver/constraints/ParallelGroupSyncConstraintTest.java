@@ -19,15 +19,16 @@ class ParallelGroupSyncConstraintTest {
         SolverSubject s2 = SolverSubject.builder().id(2L).code("MUS").nameEn("Music").build();
         SolverTimeSlot slot1 = SolverTimeSlot.builder().id(10L).dayOfWeek((short) 1).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
         SolverTimeSlot slot2 = SolverTimeSlot.builder().id(11L).dayOfWeek((short) 1).periodNo((short) 2).teachingPeriodIndexOnDay(1).build();
+        SolverRoom room1 = SolverRoom.builder().id(1L).name("R1").build();
+        SolverRoom room2 = SolverRoom.builder().id(2L).name("R2").build();
 
         LessonOccurrence o1 = LessonOccurrence.builder()
                 .id(1L).lessonId(100L).teacher(t1).subject(s1).classGroupIds(Set.of(1L))
-                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot1).build();
+                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot1).room(room1).build();
         LessonOccurrence o2 = LessonOccurrence.builder()
                 .id(2L).lessonId(101L).teacher(t2).subject(s2).classGroupIds(Set.of(2L))
-                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot2).build();
+                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot2).room(room2).build();
 
-        // Each slot only has 1 of 2 expected lessons => (2-1) + (2-1) = 2 hard
         constraintVerifier.verifyThat(TimetableConstraintProvider::parallelGroupSync)
                 .given(o1, o2)
                 .penalizesBy(2);
@@ -40,13 +41,15 @@ class ParallelGroupSyncConstraintTest {
         SolverSubject s1 = SolverSubject.builder().id(1L).code("ART").nameEn("Art").build();
         SolverSubject s2 = SolverSubject.builder().id(2L).code("MUS").nameEn("Music").build();
         SolverTimeSlot slot1 = SolverTimeSlot.builder().id(10L).dayOfWeek((short) 1).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
+        SolverRoom room1 = SolverRoom.builder().id(1L).name("R1").build();
+        SolverRoom room2 = SolverRoom.builder().id(2L).name("R2").build();
 
         LessonOccurrence o1 = LessonOccurrence.builder()
                 .id(1L).lessonId(100L).teacher(t1).subject(s1).classGroupIds(Set.of(1L))
-                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot1).build();
+                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot1).room(room1).build();
         LessonOccurrence o2 = LessonOccurrence.builder()
                 .id(2L).lessonId(101L).teacher(t2).subject(s2).classGroupIds(Set.of(2L))
-                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot1).build();
+                .parallelGroupKey("BASKET:1").parallelGroupLessonCount(2).timeSlot(slot1).room(room2).build();
 
         constraintVerifier.verifyThat(TimetableConstraintProvider::parallelGroupSync)
                 .given(o1, o2)

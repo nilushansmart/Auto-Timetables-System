@@ -4,6 +4,13 @@ import ai.timefold.solver.core.api.domain.solution.ConstraintWeightOverrides;
 import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
 import ai.timefold.solver.core.api.solver.Solver;
 import ai.timefold.solver.core.api.solver.SolverFactory;
+import ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig;
+import ai.timefold.solver.core.config.constructionheuristic.placer.QueuedEntityPlacerConfig;
+import ai.timefold.solver.core.config.heuristic.selector.entity.EntitySelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.generic.ChangeMoveSelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.value.ValueSelectorConfig;
+import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
+import ai.timefold.solver.core.config.solver.EnvironmentMode;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import me.nilushan.timetables_be.model.enums.AvailabilityKind;
@@ -119,7 +126,10 @@ class RealisticTimetableSolverTest {
                 teacherLoads[bestTeacherIdx] += periods;
 
                 SolverTeacher teacher = teachers.get(bestTeacherIdx);
-                Long classId = classGroups.get(c).getId();
+                SolverClassGroup cg = classGroups.get(c);
+                Long classId = cg.getId();
+                // Assign homeroom classroom initially (Local Search remains free to change/swap rooms)
+                SolverRoom initialRoom = rooms.get(c % 20);
                 long lessonId = nextLessonId++;
                 for (int p = 0; p < periods; p++) {
                     occurrences.add(LessonOccurrence.builder()
@@ -131,6 +141,7 @@ class RealisticTimetableSolverTest {
                             .classGroupIds(Set.of(classId))
                             .maxPerDay(subjectMaxPerDay[s])
                             .requiredCapacity(38)
+                            .room(initialRoom)
                             .build());
                 }
             }
@@ -155,9 +166,25 @@ class RealisticTimetableSolverTest {
                 .build();
 
         SolverConfig solverConfig = new SolverConfig()
+                .withEnvironmentMode(EnvironmentMode.REPRODUCIBLE)
                 .withSolutionClass(TimetableSolution.class)
                 .withEntityClasses(LessonOccurrence.class)
                 .withConstraintProviderClass(TimetableConstraintProvider.class)
+                .withPhases(
+                        new ConstructionHeuristicPhaseConfig()
+                                .withEntityPlacerConfig(new QueuedEntityPlacerConfig()
+                                        .withEntitySelectorConfig(new EntitySelectorConfig(LessonOccurrence.class).withId("rmPlacer"))
+                                        .withMoveSelectorConfigs(new ChangeMoveSelectorConfig()
+                                                .withEntitySelectorConfig(new EntitySelectorConfig().withMimicSelectorRef("rmPlacer"))
+                                                .withValueSelectorConfig(new ValueSelectorConfig("room")))),
+                        new ConstructionHeuristicPhaseConfig()
+                                .withEntityPlacerConfig(new QueuedEntityPlacerConfig()
+                                        .withEntitySelectorConfig(new EntitySelectorConfig(LessonOccurrence.class).withId("tsPlacer"))
+                                        .withMoveSelectorConfigs(new ChangeMoveSelectorConfig()
+                                                .withEntitySelectorConfig(new EntitySelectorConfig().withMimicSelectorRef("tsPlacer"))
+                                                .withValueSelectorConfig(new ValueSelectorConfig("timeSlot")))),
+                        new LocalSearchPhaseConfig()
+                )
                 .withTerminationConfig(new TerminationConfig()
                         .withSpentLimit(Duration.ofSeconds(15))
                         .withUnimprovedSpentLimit(Duration.ofSeconds(5)));

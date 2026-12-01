@@ -3,6 +3,13 @@ package me.nilushan.timetables_be.solver.worker;
 import ai.timefold.solver.core.api.score.buildin.hardsoft.HardSoftScore;
 import ai.timefold.solver.core.api.solver.SolverJob;
 import ai.timefold.solver.core.api.solver.SolverManager;
+import ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig;
+import ai.timefold.solver.core.config.constructionheuristic.placer.QueuedEntityPlacerConfig;
+import ai.timefold.solver.core.config.heuristic.selector.entity.EntitySelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.generic.ChangeMoveSelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.value.ValueSelectorConfig;
+import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
+import ai.timefold.solver.core.config.solver.EnvironmentMode;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.SolverManagerConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
@@ -87,15 +94,30 @@ public class TimetableSolverWorker {
     private void initSolverManager() {
         if (this.solverManager == null) {
             SolverConfig baseConfig = new SolverConfig()
+                    .withEnvironmentMode(EnvironmentMode.REPRODUCIBLE)
                     .withSolutionClass(TimetableSolution.class)
                     .withEntityClasses(LessonOccurrence.class)
-                    .withConstraintProviderClass(TimetableConstraintProvider.class);
+                    .withConstraintProviderClass(TimetableConstraintProvider.class)
+                    .withPhases(
+                            buildConstructionPhase("room", "roomPlacerEntity"),
+                            buildConstructionPhase("timeSlot", "timeSlotPlacerEntity"),
+                            new LocalSearchPhaseConfig()
+                    );
 
             this.solverManager = SolverManager.create(
                     baseConfig,
                     new SolverManagerConfig().withParallelSolverCount("1")
             );
         }
+    }
+
+    private ConstructionHeuristicPhaseConfig buildConstructionPhase(String variableName, String placerEntityId) {
+        return new ConstructionHeuristicPhaseConfig()
+                .withEntityPlacerConfig(new QueuedEntityPlacerConfig()
+                        .withEntitySelectorConfig(new EntitySelectorConfig(LessonOccurrence.class).withId(placerEntityId))
+                        .withMoveSelectorConfigs(new ChangeMoveSelectorConfig()
+                                .withEntitySelectorConfig(new EntitySelectorConfig().withMimicSelectorRef(placerEntityId))
+                                .withValueSelectorConfig(new ValueSelectorConfig(variableName))));
     }
 
     @PreDestroy

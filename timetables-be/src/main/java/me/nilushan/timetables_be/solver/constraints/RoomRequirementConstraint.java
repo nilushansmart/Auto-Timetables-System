@@ -13,7 +13,7 @@ public class RoomRequirementConstraint {
 
     public Constraint build(ConstraintFactory constraintFactory) {
         return constraintFactory
-                .forEach(LessonOccurrence.class)
+                .forEachIncludingUnassigned(LessonOccurrence.class)
                 .filter(occ -> occ.getRoom() != null && (
                         (occ.getFixedRoomId() != null && !occ.getFixedRoomId().equals(occ.getRoomId()))
                                 || (occ.getRequiredRoomType() != null && occ.getRoom().getType() != occ.getRequiredRoomType())

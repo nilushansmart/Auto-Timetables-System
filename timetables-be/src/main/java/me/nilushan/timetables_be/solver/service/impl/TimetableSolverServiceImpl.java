@@ -399,6 +399,7 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
 
         List<LessonOccurrence> occurrences = new ArrayList<>();
         long nextOccurrenceId = 1L;
+        int roomRoundRobinIdx = 0;
         for (Lesson lesson : data.lessons()) {
             SolverTeacher teacher = solverTeacherMap.get(lesson.getTeacherId());
             SolverSubject subject = solverSubjectMap.get(lesson.getSubjectId());
@@ -413,6 +414,10 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             String parallelGroupKey = data.lessonParallelGroupKeyMap().get(lesson.getId());
             int parallelCount = parallelGroupKey != null ? groupLessonCounts.getOrDefault(parallelGroupKey, 1) : 0;
             int requiredCap = data.lessonRequiredCapacityMap().getOrDefault(lesson.getId(), 0);
+
+            // Pick a valid initial room (distributed round-robin across matching rooms) so CH on timeSlot has live room constraints,
+            // while still keeping room as a full @PlanningVariable for Local Search optimization.
+            SolverRoom initialRoom = pickInitialRoom(lesson, requiredCap, solverRooms, solverRoomById, roomRoundRobinIdx++);
 
             int periods = lesson.getPeriodsPerWeek();
             short blockSize = lesson.getBlockSize() != null ? lesson.getBlockSize() : 1;
@@ -431,17 +436,15 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
 
                 boolean isPinned = false;
                 SolverTimeSlot pinnedSlot = null;
-                SolverRoom pinnedRoom = null;
+                SolverRoom assignedRoom = initialRoom;
                 if (i < lessonPinnedEntries.size()) {
                     TimetableEntry pe = lessonPinnedEntries.get(i);
                     SolverTimeSlot candidateSlot = solverTimeSlotById.get(pe.getTimeSlotId());
                     if (candidateSlot != null) {
                         isPinned = true;
                         pinnedSlot = candidateSlot;
-                        if (pe.getRoomId() != null) {
-                            pinnedRoom = solverRoomById.get(pe.getRoomId());
-                        } else if (lesson.getFixedRoomId() != null) {
-                            pinnedRoom = solverRoomById.get(lesson.getFixedRoomId());
+                        if (pe.getRoomId() != null && solverRoomById.containsKey(pe.getRoomId())) {
+                            assignedRoom = solverRoomById.get(pe.getRoomId());
                         }
                     }
                 }
@@ -466,7 +469,7 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                         .taughtByClassTeacher(taughtByClassTeacher)
                         .pinned(isPinned)
                         .timeSlot(pinnedSlot)
-                        .room(pinnedRoom)
+                        .room(assignedRoom)
                         .build());
             }
         }
@@ -483,6 +486,29 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                 .lessonOccurrences(occurrences)
                 .constraintWeightOverrides(weightOverrides)
                 .build();
+    }
+
+    private SolverRoom pickInitialRoom(
+            Lesson lesson,
+            int requiredCap,
+            List<SolverRoom> solverRooms,
+            Map<Long, SolverRoom> solverRoomById,
+            int seedIdx
+    ) {
+        if (lesson.getFixedRoomId() != null && solverRoomById.containsKey(lesson.getFixedRoomId())) {
+            return solverRoomById.get(lesson.getFixedRoomId());
+        }
+        if (solverRooms.isEmpty()) {
+            return null;
+        }
+        List<SolverRoom> eligible = solverRooms.stream()
+                .filter(r -> (lesson.getRequiredRoomType() == null || r.getType() == lesson.getRequiredRoomType())
+                        && (requiredCap <= 0 || r.getCapacity() == null || r.getCapacity() >= requiredCap))
+                .toList();
+        if (!eligible.isEmpty()) {
+            return eligible.get(Math.floorMod(seedIdx, eligible.size()));
+        }
+        return solverRooms.get(Math.floorMod(seedIdx, solverRooms.size()));
     }
 
     private ConstraintWeightOverrides<HardSoftScore> buildWeightOverrides(List<ConstraintConfig> configs) {

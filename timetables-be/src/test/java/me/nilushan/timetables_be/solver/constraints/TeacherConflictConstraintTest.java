@@ -16,11 +16,12 @@ class TeacherConflictConstraintTest {
         SolverTeacher teacher = SolverTeacher.builder().id(1L).fullName("Kamal Perera").build();
         SolverSubject math = SolverSubject.builder().id(1L).code("MATH").nameEn("Mathematics").build();
         SolverTimeSlot slot = SolverTimeSlot.builder().id(10L).dayOfWeek((short) 1).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
+        SolverRoom room = SolverRoom.builder().id(1L).name("R1").build();
 
         LessonOccurrence occ1 = LessonOccurrence.builder()
-                .id(1L).lessonId(100L).teacher(teacher).subject(math).classGroupIds(Set.of(1L)).timeSlot(slot).build();
+                .id(1L).lessonId(100L).teacher(teacher).subject(math).classGroupIds(Set.of(1L)).timeSlot(slot).room(room).build();
         LessonOccurrence occ2 = LessonOccurrence.builder()
-                .id(2L).lessonId(101L).teacher(teacher).subject(math).classGroupIds(Set.of(2L)).timeSlot(slot).build();
+                .id(2L).lessonId(101L).teacher(teacher).subject(math).classGroupIds(Set.of(2L)).timeSlot(slot).room(room).build();
 
         constraintVerifier.verifyThat(TimetableConstraintProvider::teacherConflict)
                 .given(occ1, occ2)
@@ -34,13 +35,14 @@ class TeacherConflictConstraintTest {
         SolverSubject math = SolverSubject.builder().id(1L).code("MATH").nameEn("Mathematics").build();
         SolverTimeSlot slot1 = SolverTimeSlot.builder().id(10L).dayOfWeek((short) 1).periodNo((short) 1).teachingPeriodIndexOnDay(0).build();
         SolverTimeSlot slot2 = SolverTimeSlot.builder().id(11L).dayOfWeek((short) 1).periodNo((short) 2).teachingPeriodIndexOnDay(1).build();
+        SolverRoom room = SolverRoom.builder().id(1L).name("R1").build();
 
         LessonOccurrence occ1 = LessonOccurrence.builder()
-                .id(1L).lessonId(100L).teacher(t1).subject(math).classGroupIds(Set.of(1L)).timeSlot(slot1).build();
+                .id(1L).lessonId(100L).teacher(t1).subject(math).classGroupIds(Set.of(1L)).timeSlot(slot1).room(room).build();
         LessonOccurrence occ2 = LessonOccurrence.builder()
-                .id(2L).lessonId(101L).teacher(t1).subject(math).classGroupIds(Set.of(2L)).timeSlot(slot2).build();
+                .id(2L).lessonId(101L).teacher(t1).subject(math).classGroupIds(Set.of(2L)).timeSlot(slot2).room(room).build();
         LessonOccurrence occ3 = LessonOccurrence.builder()
-                .id(3L).lessonId(102L).teacher(t2).subject(math).classGroupIds(Set.of(3L)).timeSlot(slot1).build();
+                .id(3L).lessonId(102L).teacher(t2).subject(math).classGroupIds(Set.of(3L)).timeSlot(slot1).room(room).build();
 
         constraintVerifier.verifyThat(TimetableConstraintProvider::teacherConflict)
                 .given(occ1, occ2, occ3)
