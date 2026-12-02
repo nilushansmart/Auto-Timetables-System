@@ -1,12 +1,15 @@
-import React from 'react';
-import { Pin, MoreVertical, Move, Trash2 } from 'lucide-react';
+import { Lock, Unlock, Move, Trash2 } from 'lucide-react';
 
 export const LessonCard = ({
   entry,
   canDrag = true,
   onMoveClick,
   onDeleteClick,
+  onTogglePin,
+  onDragStartCard,
+  onDragEndCard,
   perspective = 'class', // 'class' | 'teacher' | 'room'
+  compact = false,
 }) => {
   const { lesson, room, isPinned } = entry;
   const subject = lesson?.subject;
@@ -17,6 +20,11 @@ export const LessonCard = ({
     if (!canDrag) return;
     e.dataTransfer.setData('application/json', JSON.stringify({ entry }));
     e.dataTransfer.effectAllowed = 'move';
+    onDragStartCard?.(entry);
+  };
+
+  const handleDragEnd = () => {
+    onDragEndCard?.();
   };
 
   // Generate a consistent pastel color based on subject code
@@ -39,23 +47,61 @@ export const LessonCard = ({
   };
 
   const colorClass = getSubjectColor(subject?.code);
+  const subjectLabel = subject?.code || subject?.nameEn || 'Lesson';
 
   return (
     <div
       draggable={canDrag}
       onDragStart={handleDragStart}
-      className={`group relative rounded-xl border p-2.5 text-xs shadow-xs transition-all select-none ${colorClass} ${
+      onDragEnd={handleDragEnd}
+      className={`group relative rounded-xl border ${
+        compact ? 'p-2' : 'p-2.5'
+      } text-xs shadow-xs transition-all select-none ${colorClass} ${
+        isPinned ? 'ring-2 ring-amber-400 border-amber-400' : ''
+      } ${
         canDrag ? 'cursor-grab active:cursor-grabbing hover:shadow-md hover:-translate-y-0.5' : ''
       }`}
     >
       <div className="flex items-start justify-between gap-1 mb-1">
-        <span className="font-bold tracking-tight text-xs line-clamp-1">
-          {subject?.code || subject?.nameEn || 'Lesson'}
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
-          {isPinned && <Pin className="w-3 h-3 text-amber-600 fill-amber-500" />}
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="font-bold tracking-tight text-xs line-clamp-1">
+            {subjectLabel}
+          </span>
+          {isPinned && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-200/90 text-amber-950 text-[9px] font-bold uppercase tracking-wide shrink-0">
+              <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+              Pinned
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          {canDrag && onTogglePin && (
+            <button
+              type="button"
+              aria-pressed={Boolean(isPinned)}
+              aria-label={isPinned ? `Unpin ${subjectLabel}` : `Pin ${subjectLabel}`}
+              title={isPinned ? 'Unpin lesson' : 'Pin lesson in place'}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePin(entry);
+              }}
+              className={`p-1 rounded transition-colors cursor-pointer ${
+                isPinned
+                  ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                  : 'opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-black/5 text-slate-600'
+              }`}
+            >
+              {isPinned ? (
+                <Lock className="w-3 h-3" aria-hidden="true" />
+              ) : (
+                <Unlock className="w-3 h-3" aria-hidden="true" />
+              )}
+            </button>
+          )}
+
           {canDrag && (
-            <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5">
+            <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-0.5">
               {onMoveClick && (
                 <button
                   type="button"
@@ -63,10 +109,11 @@ export const LessonCard = ({
                     e.stopPropagation();
                     onMoveClick(entry);
                   }}
+                  aria-label={`Move ${subjectLabel}`}
                   className="p-1 rounded hover:bg-black/5 text-slate-600 cursor-pointer"
                   title="Move to another slot"
                 >
-                  <Move className="w-3 h-3" />
+                  <Move className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
               {onDeleteClick && (
@@ -76,10 +123,11 @@ export const LessonCard = ({
                     e.stopPropagation();
                     onDeleteClick(entry);
                   }}
+                  aria-label={`Remove ${subjectLabel}`}
                   className="p-1 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
                   title="Remove placement"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
             </div>

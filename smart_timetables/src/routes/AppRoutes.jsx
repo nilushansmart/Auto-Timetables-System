@@ -13,6 +13,8 @@ import SubjectListPage from '../pages/subjects/SubjectListPage';
 import RoomListPage from '../pages/rooms/RoomListPage';
 import LessonListPage from '../pages/lessons/LessonListPage';
 import AcademicYearsPage from '../pages/academic/AcademicYearsPage';
+import GenerateTimetablePage from '../pages/generate/GenerateTimetablePage';
+import VersionsPage from '../pages/versions/VersionsPage';
 
 export const AppRoutes = () => {
   return (
@@ -32,6 +34,22 @@ export const AppRoutes = () => {
         <Route index element={<Navigate to="/timetable" replace />} />
         <Route path="timetable" element={<TimetablePage />} />
         <Route path="dashboard" element={<DashboardPage />} />
+        <Route
+          path="versions"
+          element={
+            <ProtectedRoute allowedRoles={['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER']}>
+              <VersionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="generate"
+          element={
+            <ProtectedRoute allowedRoles={['SCHOOL_ADMIN', 'COORDINATOR']}>
+              <GenerateTimetablePage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Admin & Coordinator Only */}
         <Route

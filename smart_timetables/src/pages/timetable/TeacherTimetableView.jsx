@@ -1,29 +1,37 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Select from '../../components/common/Select';
 import Spinner from '../../components/common/Spinner';
 import EmptyState from '../../components/common/EmptyState';
+import ErrorAlert from '../../components/feedback/ErrorAlert';
 import TimetableSlotCell from '../../components/timetable/TimetableSlotCell';
 import Badge from '../../components/common/Badge';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
-import { Users, Calendar, Smartphone, LayoutGrid } from 'lucide-react';
+import { Users, Smartphone, LayoutGrid, Lock } from 'lucide-react';
 import teacherService from '../../services/teacherService';
 import timetableService from '../../services/timetableService';
 
 export const TeacherTimetableView = ({
   versionId,
   timeSlots = [],
+  lessonLookup,
   refreshKey,
   onMoveEntry,
   onMoveClick,
   onDeleteClick,
+  onTogglePin,
+  onDragStartEntry,
+  onDragEndEntry,
+  draggingEntry,
+  dragConflictsBySlotId = {},
 }) => {
   const { user, isTeacher } = useAuth();
   const [teachers, setTeachers] = useState([]);
   const [selectedTeacherId, setSelectedTeacherId] = useState('');
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [mobileDay, setMobileDay] = useState(1); // 1 = Monday
+  const [error, setError] = useState('');
+  const [mobileDay, setMobileDay] = useState(1);
   const [mobileView, setMobileView] = useState(false);
 
   const toast = useToast();
@@ -35,7 +43,6 @@ export const TeacherTimetableView = ({
         const list = tData.content || [];
         setTeachers(list);
 
-        // If logged-in user is a teacher, match by email or teacher ID
         if (isTeacher() && user?.email) {
           const matched = list.find((t) => t.email === user.email);
           if (matched) {
@@ -44,34 +51,36 @@ export const TeacherTimetableView = ({
           }
         }
 
-        if (list.length > 0 && !selectedTeacherId) {
-          setSelectedTeacherId(String(list[0].id));
+        if (list.length > 0) {
+          setSelectedTeacherId((prev) => prev || String(list[0].id));
         }
-      } catch (err) {
+      } catch {
         toast.error('Failed to load teachers');
       }
     };
     fetchTeachers();
-  }, [user]);
+  }, [user, isTeacher, toast]);
 
   useEffect(() => {
     const fetchEntries = async () => {
       if (!versionId || !selectedTeacherId) return;
       setLoading(true);
+      setError('');
       try {
         const data = await timetableService.getEntriesByTeacher(
           Number(versionId),
-          Number(selectedTeacherId)
+          Number(selectedTeacherId),
+          lessonLookup
         );
         setEntries(data || []);
       } catch (err) {
-        toast.error('Failed to load teacher timetable entries');
+        setError(err.response?.data?.message || 'Failed to load teacher timetable entries');
       } finally {
         setLoading(false);
       }
     };
     fetchEntries();
-  }, [versionId, selectedTeacherId, refreshKey]);
+  }, [versionId, selectedTeacherId, refreshKey, lessonLookup]);
 
   const days = [
     { num: 1, name: 'Monday', short: 'Mon' },
@@ -82,15 +91,16 @@ export const TeacherTimetableView = ({
   ];
 
   const periods = Array.from(new Set(timeSlots.map((s) => s.periodNo))).sort((a, b) => a - b);
-
-  const selectedTeacher = teachers.find((t) => String(t.id) === selectedTeacherId);
+  const gridStyle = {
+    gridTemplateColumns: `110px repeat(${Math.max(1, periods.length)}, minmax(135px, 1fr))`,
+  };
 
   return (
     <div className="space-y-4">
-      {/* Controls */}
       <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3">
         <div className="max-w-xs w-full">
           <Select
+            id="teacher-view-select"
             label="Select Teacher"
             value={selectedTeacherId}
             onChange={(e) => setSelectedTeacherId(e.target.value)}
@@ -103,7 +113,6 @@ export const TeacherTimetableView = ({
           />
         </div>
 
-        {/* Mobile View Toggle */}
         <div className="flex items-center gap-2 text-xs font-semibold">
           <button
             type="button"
@@ -132,6 +141,8 @@ export const TeacherTimetableView = ({
         </div>
       </div>
 
+      {error && <ErrorAlert title="Could not load teacher schedule" message={error} />}
+
       {loading ? (
         <div className="flex justify-center py-20">
           <Spinner size="lg" />
@@ -143,9 +154,7 @@ export const TeacherTimetableView = ({
           description="Choose a teacher to inspect their weekly teaching timetable."
         />
       ) : mobileView ? (
-        /* Mobile-Friendly Day-by-Day Card View */
         <div className="space-y-4">
-          {/* Day Selector Pills */}
           <div className="flex items-center justify-between gap-1 p-1 bg-slate-100 rounded-2xl overflow-x-auto">
             {days.map((d) => (
               <button
@@ -163,7 +172,6 @@ export const TeacherTimetableView = ({
             ))}
           </div>
 
-          {/* Cards for Mobile Day */}
           <div className="space-y-3">
             {periods.map((p) => {
               const slot = timeSlots.find(
@@ -201,15 +209,23 @@ export const TeacherTimetableView = ({
                   ) : slotEntries.length > 0 ? (
                     slotEntries.map((e) => (
                       <div key={e.id} className="space-y-1">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="font-black text-sm text-indigo-950">
                             {e.lesson?.subject?.nameEn} ({e.lesson?.subject?.code})
                           </span>
-                          {e.room && (
-                            <Badge variant="emerald" size="sm">
-                              {e.room.name}
-                            </Badge>
-                          )}
+                          <div className="flex items-center gap-1.5">
+                            {e.isPinned && (
+                              <Badge variant="amber" size="sm">
+                                <Lock className="w-3 h-3 mr-1" />
+                                Pinned
+                              </Badge>
+                            )}
+                            {e.room && (
+                              <Badge variant="emerald" size="sm">
+                                {e.room.name}
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                         <div className="text-xs text-slate-600">
                           Class:{' '}
@@ -228,11 +244,9 @@ export const TeacherTimetableView = ({
           </div>
         </div>
       ) : (
-        /* Full Weekly Desktop Grid */
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs p-4">
-          <div className="min-w-[800px]">
-            {/* Header row */}
-            <div className="grid grid-cols-9 gap-2 pb-3 mb-2 border-b border-slate-100 text-center">
+          <div style={{ minWidth: `${120 + periods.length * 145}px` }}>
+            <div style={gridStyle} className="grid gap-2 pb-3 mb-2 border-b border-slate-100 text-center">
               <div className="font-bold text-xs uppercase tracking-wider text-slate-400 p-2">
                 Day
               </div>
@@ -251,10 +265,9 @@ export const TeacherTimetableView = ({
               })}
             </div>
 
-            {/* Matrix Rows */}
             <div className="space-y-2">
               {days.map((day) => (
-                <div key={day.num} className="grid grid-cols-9 gap-2 items-stretch">
+                <div key={day.num} style={gridStyle} className="grid gap-2 items-stretch">
                   <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-50/80 border border-slate-100 font-bold text-xs text-slate-800">
                     <span>{day.name}</span>
                   </div>
@@ -268,7 +281,7 @@ export const TeacherTimetableView = ({
                       return (
                         <div
                           key={`${day.num}-${p}`}
-                          className="min-h-[90px] rounded-xl bg-slate-50/30 border border-slate-100/50"
+                          className="min-h-[92px] rounded-xl bg-slate-50/30 border border-slate-100/50"
                         />
                       );
                     }
@@ -287,6 +300,11 @@ export const TeacherTimetableView = ({
                         canEdit={!isTeacher()}
                         onMoveClick={onMoveClick}
                         onDeleteClick={onDeleteClick}
+                        onTogglePin={onTogglePin}
+                        onDragStartEntry={(entry) => onDragStartEntry?.(entry)}
+                        onDragEndEntry={onDragEndEntry}
+                        draggingEntry={draggingEntry}
+                        conflictInfo={dragConflictsBySlotId[slot.id] || null}
                         perspective="teacher"
                       />
                     );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import Modal from '../common/Modal';
 import Select from '../common/Select';
 import Button from '../common/Button';
@@ -12,8 +12,12 @@ export const MoveEntryModal = ({
   onConfirmMove,
   isLoading = false,
 }) => {
-  const [targetSlotId, setTargetSlotId] = useState('');
-  const [targetRoomId, setTargetRoomId] = useState(entry?.room?.id ? String(entry.room.id) : '');
+  const [targetSlotId, setTargetSlotId] = useState(
+    entry?.timeSlot?.id ? String(entry.timeSlot.id) : ''
+  );
+  const [targetRoomId, setTargetRoomId] = useState(
+    entry?.room?.id ? String(entry.room.id) : ''
+  );
 
   const dayNames = {
     1: 'Monday',
@@ -55,10 +59,11 @@ export const MoveEntryModal = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Move Lesson Entry"
-      description={`Relocate ${entry?.lesson?.subject?.nameEn || 'lesson'} to another weekly slot`}
+      description={`Relocate ${entry?.lesson?.subject?.nameEn || entry?.lesson?.subject?.code || 'lesson'} to another weekly slot`}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <Select
+          id="move-target-slot"
           label="Target Period / Slot"
           options={slotOptions}
           value={targetSlotId}
@@ -68,6 +73,7 @@ export const MoveEntryModal = ({
         />
 
         <Select
+          id="move-target-room"
           label="Room Assignment (Optional)"
           options={roomOptions}
           value={targetRoomId}

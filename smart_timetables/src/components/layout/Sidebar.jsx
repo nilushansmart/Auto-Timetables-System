@@ -11,6 +11,8 @@ import {
   DoorOpen,
   Layers,
   Calendar,
+  Sparkles,
+  GitBranch,
   X,
 } from 'lucide-react';
 
@@ -22,6 +24,18 @@ export const Sidebar = ({ isOpen, onClose }) => {
       label: 'Timetable Viewer',
       to: '/timetable',
       icon: CalendarDays,
+      roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
+    },
+    {
+      label: 'Generate Timetable',
+      to: '/generate',
+      icon: Sparkles,
+      roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
+    },
+    {
+      label: 'Versions',
+      to: '/versions',
+      icon: GitBranch,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {

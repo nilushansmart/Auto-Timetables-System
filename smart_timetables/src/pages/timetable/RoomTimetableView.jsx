@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Select from '../../components/common/Select';
 import Spinner from '../../components/common/Spinner';
 import EmptyState from '../../components/common/EmptyState';
+import ErrorAlert from '../../components/feedback/ErrorAlert';
 import TimetableSlotCell from '../../components/timetable/TimetableSlotCell';
 import { useAuth } from '../../hooks/useAuth';
-import { useToast } from '../../hooks/useToast';
 import { DoorOpen } from 'lucide-react';
 import timetableService from '../../services/timetableService';
 
@@ -12,42 +12,45 @@ export const RoomTimetableView = ({
   versionId,
   timeSlots = [],
   rooms = [],
+  lessonLookup,
   refreshKey,
   onMoveEntry,
   onMoveClick,
   onDeleteClick,
+  onTogglePin,
+  onDragStartEntry,
+  onDragEndEntry,
+  draggingEntry,
+  dragConflictsBySlotId = {},
 }) => {
   const [selectedRoomId, setSelectedRoomId] = useState('');
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const { isTeacher } = useAuth();
-  const toast = useToast();
-
-  useEffect(() => {
-    if (rooms.length > 0 && !selectedRoomId) {
-      setSelectedRoomId(String(rooms[0].id));
-    }
-  }, [rooms]);
+  const activeRoomId = selectedRoomId || (rooms.length > 0 ? String(rooms[0].id) : '');
 
   useEffect(() => {
     const fetchEntries = async () => {
-      if (!versionId || !selectedRoomId) return;
+      if (!versionId || !activeRoomId) return;
       setLoading(true);
+      setError('');
       try {
         const data = await timetableService.getEntriesByRoom(
           Number(versionId),
-          Number(selectedRoomId)
+          Number(activeRoomId),
+          lessonLookup
         );
         setEntries(data || []);
       } catch (err) {
-        toast.error('Failed to load room timetable entries');
+        setError(err.response?.data?.message || 'Failed to load room timetable entries');
       } finally {
         setLoading(false);
       }
     };
     fetchEntries();
-  }, [versionId, selectedRoomId, refreshKey]);
+  }, [versionId, activeRoomId, refreshKey, lessonLookup]);
 
   const days = [
     { num: 1, name: 'Monday' },
@@ -58,13 +61,17 @@ export const RoomTimetableView = ({
   ];
 
   const periods = Array.from(new Set(timeSlots.map((s) => s.periodNo))).sort((a, b) => a - b);
+  const gridStyle = {
+    gridTemplateColumns: `110px repeat(${Math.max(1, periods.length)}, minmax(135px, 1fr))`,
+  };
 
   return (
     <div className="space-y-4">
       <div className="max-w-xs">
         <Select
+          id="room-view-select"
           label="Select Room / Facility"
-          value={selectedRoomId}
+          value={activeRoomId}
           onChange={(e) => setSelectedRoomId(e.target.value)}
           options={rooms.map((r) => ({
             value: String(r.id),
@@ -74,11 +81,13 @@ export const RoomTimetableView = ({
         />
       </div>
 
+      {error && <ErrorAlert title="Could not load room schedule" message={error} />}
+
       {loading ? (
         <div className="flex justify-center py-20">
           <Spinner size="lg" />
         </div>
-      ) : !selectedRoomId ? (
+      ) : !activeRoomId ? (
         <EmptyState
           icon={DoorOpen}
           title="Select a Room"
@@ -86,9 +95,8 @@ export const RoomTimetableView = ({
         />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs p-4">
-          <div className="min-w-[800px]">
-            {/* Header row */}
-            <div className="grid grid-cols-9 gap-2 pb-3 mb-2 border-b border-slate-100 text-center">
+          <div style={{ minWidth: `${120 + periods.length * 145}px` }}>
+            <div style={gridStyle} className="grid gap-2 pb-3 mb-2 border-b border-slate-100 text-center">
               <div className="font-bold text-xs uppercase tracking-wider text-slate-400 p-2">
                 Day
               </div>
@@ -107,10 +115,9 @@ export const RoomTimetableView = ({
               })}
             </div>
 
-            {/* Matrix Rows */}
             <div className="space-y-2">
               {days.map((day) => (
-                <div key={day.num} className="grid grid-cols-9 gap-2 items-stretch">
+                <div key={day.num} style={gridStyle} className="grid gap-2 items-stretch">
                   <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-50/80 border border-slate-100 font-bold text-xs text-slate-800">
                     <span>{day.name}</span>
                   </div>
@@ -124,7 +131,7 @@ export const RoomTimetableView = ({
                       return (
                         <div
                           key={`${day.num}-${p}`}
-                          className="min-h-[90px] rounded-xl bg-slate-50/30 border border-slate-100/50"
+                          className="min-h-[92px] rounded-xl bg-slate-50/30 border border-slate-100/50"
                         />
                       );
                     }
@@ -138,11 +145,18 @@ export const RoomTimetableView = ({
                         timeSlot={slot}
                         entries={slotEntries}
                         onDropEntry={(draggedEntry, targetSlot) =>
-                          onMoveEntry(draggedEntry, targetSlot.id, Number(selectedRoomId))
+                          onMoveEntry(draggedEntry, targetSlot.id, Number(activeRoomId))
                         }
                         canEdit={!isTeacher()}
                         onMoveClick={onMoveClick}
                         onDeleteClick={onDeleteClick}
+                        onTogglePin={onTogglePin}
+                        onDragStartEntry={(entry) =>
+                          onDragStartEntry?.(entry, Number(activeRoomId))
+                        }
+                        onDragEndEntry={onDragEndEntry}
+                        draggingEntry={draggingEntry}
+                        conflictInfo={dragConflictsBySlotId[slot.id] || null}
                         perspective="room"
                       />
                     );

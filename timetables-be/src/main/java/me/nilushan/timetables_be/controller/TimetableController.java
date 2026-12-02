@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import me.nilushan.timetables_be.dto.timetable.ClashCheckRequest;
+import me.nilushan.timetables_be.dto.timetable.SlotClashCheckItem;
 import me.nilushan.timetables_be.dto.timetable.TimetableEntryRequest;
 import me.nilushan.timetables_be.dto.timetable.TimetableEntryResponse;
 import me.nilushan.timetables_be.dto.timetable.TimetableVersionRequest;
@@ -52,6 +54,43 @@ public class TimetableController {
         }
         Page<TimetableVersionResponse> page = timetableService.getVersions(pageable);
         return ResponseEntity.ok(page);
+    }
+
+    @PostMapping("/{id}/publish")
+    @PreAuthorize("hasAnyRole('SCHOOL_ADMIN', 'COORDINATOR')")
+    @Operation(summary = "Publish a timetable version (archives any currently published version for the same term)")
+    public ResponseEntity<TimetableVersionResponse> publishVersion(@PathVariable Long id) {
+        return ResponseEntity.ok(timetableService.publishVersion(id));
+    }
+
+    @PostMapping("/{id}/archive")
+    @PreAuthorize("hasAnyRole('SCHOOL_ADMIN', 'COORDINATOR')")
+    @Operation(summary = "Archive a timetable version")
+    public ResponseEntity<TimetableVersionResponse> archiveVersion(@PathVariable Long id) {
+        return ResponseEntity.ok(timetableService.archiveVersion(id));
+    }
+
+    @PostMapping("/{id}/rollback")
+    @PreAuthorize("hasAnyRole('SCHOOL_ADMIN', 'COORDINATOR')")
+    @Operation(summary = "Roll back to an earlier timetable version by cloning its entries and pins into a new draft")
+    public ResponseEntity<TimetableVersionResponse> rollbackVersion(@PathVariable Long id) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(timetableService.rollbackVersion(id));
+    }
+
+    @GetMapping("/{versionId}/entries")
+    @PreAuthorize("hasAnyRole('SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER')")
+    @Operation(summary = "Get all placed timetable entries for a timetable version")
+    public ResponseEntity<List<TimetableEntryResponse>> getAllEntries(@PathVariable Long versionId) {
+        return ResponseEntity.ok(timetableService.getAllEntries(versionId));
+    }
+
+    @PostMapping("/{versionId}/entries/check-clash")
+    @PreAuthorize("hasAnyRole('SCHOOL_ADMIN', 'COORDINATOR')")
+    @Operation(summary = "Check candidate slots for teacher, class, room, availability, slot type, and parallel group clashes")
+    public ResponseEntity<List<SlotClashCheckItem>> checkClashes(
+            @PathVariable Long versionId,
+            @Valid @RequestBody ClashCheckRequest request) {
+        return ResponseEntity.ok(timetableService.checkClashes(versionId, request));
     }
 
     @PostMapping("/{versionId}/entries")

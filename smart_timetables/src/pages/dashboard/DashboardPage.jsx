@@ -13,6 +13,8 @@ import {
   ArrowRight,
   Clock,
   CheckCircle2,
+  Sparkles,
+  GitBranch,
 } from 'lucide-react';
 import teacherService from '../../services/teacherService';
 import masterService from '../../services/masterService';
@@ -115,16 +117,22 @@ export const DashboardPage = () => {
             Review the weekly period grid, assign teachers to classes, and manually fine-tune timetable placements with instant multi-tenant clash detection.
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link to="/timetable">
+            <Link to="/generate">
               <Button variant="secondary" className="bg-white text-indigo-900 hover:bg-slate-100 font-bold">
+                <Sparkles className="w-4 h-4 mr-1.5" />
+                Generate Timetable
+              </Button>
+            </Link>
+            <Link to="/timetable">
+              <Button variant="outline" className="text-white border-white/30 hover:bg-white/10">
                 View Weekly Timetable
                 <ArrowRight className="w-4 h-4 ml-1" />
               </Button>
             </Link>
-            <Link to="/time-grid">
+            <Link to="/versions">
               <Button variant="outline" className="text-white border-white/30 hover:bg-white/10">
-                <Clock className="w-4 h-4 mr-1.5" />
-                Configure Time Grid
+                <GitBranch className="w-4 h-4 mr-1.5" />
+                Versions
               </Button>
             </Link>
           </div>
