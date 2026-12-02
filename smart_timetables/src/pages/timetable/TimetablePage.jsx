@@ -152,7 +152,7 @@ export const TimetablePage = () => {
           setPinnedCount(all.filter((e) => e.isPinned).length);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -530,9 +530,8 @@ export const TimetablePage = () => {
             </Badge>
             {activeVersion.hardScore != null && (
               <span
-                className={`font-mono font-semibold ${
-                  activeVersion.hardScore < 0 ? 'text-rose-700' : 'text-emerald-700'
-                }`}
+                className={`font-mono font-semibold ${activeVersion.hardScore < 0 ? 'text-rose-700' : 'text-emerald-700'
+                  }`}
               >
                 {activeVersion.hardScore} hard / {activeVersion.softScore ?? 0} soft
               </span>
@@ -580,11 +579,10 @@ export const TimetablePage = () => {
           <button
             type="button"
             onClick={() => setActiveTab('class')}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'class'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'class'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
           >
             <GraduationCap className="w-4 h-4" />
             <span>Class Timetable</span>
@@ -593,11 +591,10 @@ export const TimetablePage = () => {
           <button
             type="button"
             onClick={() => setActiveTab('teacher')}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'teacher'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'teacher'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
           >
             <Users className="w-4 h-4" />
             <span>Teacher Schedule</span>
@@ -606,11 +603,10 @@ export const TimetablePage = () => {
           <button
             type="button"
             onClick={() => setActiveTab('room')}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'room'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'room'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
           >
             <DoorOpen className="w-4 h-4" />
             <span>Room Utilization</span>
@@ -624,8 +620,8 @@ export const TimetablePage = () => {
               {draggingEntry
                 ? `Highlighting valid (green) and clashing (red) slots for ${draggingEntry.lesson?.subject?.code}`
                 : canEdit
-                ? 'Drag cards to see live conflict checks, or lock lessons to pin them'
-                : 'Read-only schedule view'}
+                  ? 'Drag cards to see live conflict checks, or lock lessons to pin them'
+                  : 'Read-only schedule view'}
             </span>
           </div>
         )}

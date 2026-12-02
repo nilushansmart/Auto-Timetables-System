@@ -54,13 +54,10 @@ export const LessonCard = ({
       draggable={canDrag}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      className={`group relative rounded-xl border ${
-        compact ? 'p-2' : 'p-2.5'
-      } text-xs shadow-xs transition-all select-none ${colorClass} ${
-        isPinned ? 'ring-2 ring-amber-400 border-amber-400' : ''
-      } ${
-        canDrag ? 'cursor-grab active:cursor-grabbing hover:shadow-md hover:-translate-y-0.5' : ''
-      }`}
+      className={`group relative rounded-xl border ${compact ? 'p-2' : 'p-2.5'
+        } text-xs shadow-xs transition-all select-none ${colorClass} ${isPinned ? 'ring-2 ring-amber-400 border-amber-400' : ''
+        } ${canDrag ? 'cursor-grab active:cursor-grabbing hover:shadow-md hover:-translate-y-0.5' : ''
+        }`}
     >
       <div className="flex items-start justify-between gap-1 mb-1">
         <div className="flex items-center gap-1 min-w-0">
@@ -86,11 +83,10 @@ export const LessonCard = ({
                 e.stopPropagation();
                 onTogglePin(entry);
               }}
-              className={`p-1 rounded transition-colors cursor-pointer ${
-                isPinned
-                  ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                  : 'opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-black/5 text-slate-600'
-              }`}
+              className={`p-1 rounded transition-colors cursor-pointer ${isPinned
+                ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                : 'opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-black/5 text-slate-600'
+                }`}
             >
               {isPinned ? (
                 <Lock className="w-3 h-3" aria-hidden="true" />

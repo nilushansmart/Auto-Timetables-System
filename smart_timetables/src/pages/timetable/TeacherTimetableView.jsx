@@ -117,11 +117,10 @@ export const TeacherTimetableView = ({
           <button
             type="button"
             onClick={() => setMobileView(false)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
-              !mobileView
-                ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                : 'bg-white border-slate-200 text-slate-500'
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${!mobileView
+              ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+              : 'bg-white border-slate-200 text-slate-500'
+              }`}
           >
             <LayoutGrid className="w-4 h-4" />
             <span className="hidden sm:inline">Weekly Grid</span>
@@ -129,11 +128,10 @@ export const TeacherTimetableView = ({
           <button
             type="button"
             onClick={() => setMobileView(true)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
-              mobileView
-                ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                : 'bg-white border-slate-200 text-slate-500'
-            }`}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${mobileView
+              ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+              : 'bg-white border-slate-200 text-slate-500'
+              }`}
           >
             <Smartphone className="w-4 h-4" />
             <span>Mobile Day Cards</span>
@@ -161,11 +159,10 @@ export const TeacherTimetableView = ({
                 key={d.num}
                 type="button"
                 onClick={() => setMobileDay(d.num)}
-                className={`flex-1 py-2 px-3 text-xs font-bold rounded-xl transition-all cursor-pointer text-center ${
-                  mobileDay === d.num
-                    ? 'bg-white text-indigo-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`flex-1 py-2 px-3 text-xs font-bold rounded-xl transition-all cursor-pointer text-center ${mobileDay === d.num
+                  ? 'bg-white text-indigo-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 {d.name}
               </button>
@@ -185,13 +182,12 @@ export const TeacherTimetableView = ({
               return (
                 <div
                   key={slot.id}
-                  className={`p-4 rounded-2xl border transition-all ${
-                    !isTeaching
-                      ? 'bg-slate-50 border-slate-200 opacity-75'
-                      : slotEntries.length > 0
+                  className={`p-4 rounded-2xl border transition-all ${!isTeaching
+                    ? 'bg-slate-50 border-slate-200 opacity-75'
+                    : slotEntries.length > 0
                       ? 'bg-white border-indigo-100 shadow-xs ring-1 ring-indigo-50'
                       : 'bg-white border-slate-200'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100">
                     <span className="font-bold text-xs text-slate-700">

@@ -118,11 +118,10 @@ export const TimetableSlotCell = ({
   if (!isTeaching) {
     return (
       <div
-        className={`h-full min-h-[92px] p-2 rounded-xl border flex flex-col items-center justify-center text-center transition-all ${
-          isDragActive
-            ? 'bg-slate-200/70 border-slate-300 opacity-65'
-            : 'bg-slate-100/70 border-slate-200/80'
-        }`}
+        className={`h-full min-h-[92px] p-2 rounded-xl border flex flex-col items-center justify-center text-center transition-all ${isDragActive
+          ? 'bg-slate-200/70 border-slate-300 opacity-65'
+          : 'bg-slate-100/70 border-slate-200/80'
+          }`}
       >
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
           {timeSlot.slotType}
@@ -169,11 +168,10 @@ export const TimetableSlotCell = ({
       {/* Live drag feedback banner */}
       {isDragActive && !isSourceSlot && conflictInfo && (
         <div
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold leading-tight ${
-            conflictInfo.hasClash
-              ? 'bg-rose-100 text-rose-800 border border-rose-200'
-              : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-          }`}
+          className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold leading-tight ${conflictInfo.hasClash
+            ? 'bg-rose-100 text-rose-800 border border-rose-200'
+            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+            }`}
         >
           {conflictInfo.hasClash ? (
             <>
