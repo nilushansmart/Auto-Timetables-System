@@ -49,7 +49,10 @@ class SoftConstraintsTest {
         SolverTimeSlot lastSlot = SolverTimeSlot.builder().id(7L).dayOfWeek((short) 1).periodNo((short) 7).lastPeriodOfDay(true).teachingPeriodIndexOnDay(6).build();
         SolverTimeSlot morningSlot = SolverTimeSlot.builder().id(1L).dayOfWeek((short) 1).periodNo((short) 1).lastPeriodOfDay(false).teachingPeriodIndexOnDay(0).build();
 
-        LessonOccurrence heavyInLast = LessonOccurrence.builder().id(1L).lessonId(10L).teacher(t).subject(math).classGroupIds(Set.of(1L)).timeSlot(lastSlot).room(defaultRoom).build();
+        LessonOccurrence heavyInLast = LessonOccurrence.builder()
+                .id(1L).lessonId(10L).teacher(t).subject(math).classGroupIds(Set.of(1L))
+                .eligibleTimeSlots(List.of(lastSlot)).eligibleRooms(List.of(defaultRoom))
+                .timeSlot(lastSlot).room(defaultRoom).build();
         LessonOccurrence lightInLast = LessonOccurrence.builder().id(2L).lessonId(11L).teacher(t).subject(art).classGroupIds(Set.of(2L)).timeSlot(lastSlot).room(defaultRoom).build();
         LessonOccurrence heavyInMorning = LessonOccurrence.builder().id(3L).lessonId(12L).teacher(t).subject(math).classGroupIds(Set.of(3L)).timeSlot(morningSlot).room(defaultRoom).build();
 
@@ -160,7 +163,10 @@ class SoftConstraintsTest {
         SolverTeacher t = SolverTeacher.builder().id(1L).fullName("Kamal").build();
         SolverSubject math = SolverSubject.builder().id(1L).code("MATH").nameEn("Mathematics").heavy(true).build();
         SolverTimeSlot lastSlot = SolverTimeSlot.builder().id(7L).dayOfWeek((short) 1).periodNo((short) 7).lastPeriodOfDay(true).teachingPeriodIndexOnDay(6).build();
-        LessonOccurrence heavyInLast = LessonOccurrence.builder().id(1L).lessonId(10L).teacher(t).subject(math).classGroupIds(Set.of(1L)).timeSlot(lastSlot).room(defaultRoom).build();
+        LessonOccurrence heavyInLast = LessonOccurrence.builder()
+                .id(1L).lessonId(10L).teacher(t).subject(math).classGroupIds(Set.of(1L))
+                .eligibleTimeSlots(List.of(lastSlot)).eligibleRooms(List.of(defaultRoom))
+                .timeSlot(lastSlot).room(defaultRoom).build();
 
         TimetableSolution overriddenSolution = TimetableSolution.builder()
                 .teachers(List.of(t))

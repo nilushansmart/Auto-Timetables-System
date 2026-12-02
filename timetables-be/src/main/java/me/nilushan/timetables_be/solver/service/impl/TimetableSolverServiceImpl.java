@@ -397,10 +397,44 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
         Map<Long, List<TimetableEntry>> pinnedByLessonId = data.pinnedEntries().stream()
                 .collect(Collectors.groupingBy(TimetableEntry::getLessonId));
 
+        // Identify slots that can start or continue multi-period blocks cleanly
+        Set<Long> slotsWithNextConsecutive = new HashSet<>();
+        Set<Long> slotsWithPrevConsecutive = new HashSet<>();
+        for (int sIdx = 1; sIdx < solverTimeSlots.size(); sIdx++) {
+            SolverTimeSlot prev = solverTimeSlots.get(sIdx - 1);
+            SolverTimeSlot curr = solverTimeSlots.get(sIdx);
+            if (curr.isConsecutiveTeachingSlotAfter(prev)) {
+                slotsWithNextConsecutive.add(prev.getId());
+                slotsWithPrevConsecutive.add(curr.getId());
+            }
+        }
+        List<SolverTimeSlot> blockStartSlots = solverTimeSlots.stream()
+                .filter(s -> slotsWithNextConsecutive.contains(s.getId()))
+                .toList();
+        List<SolverTimeSlot> blockEndSlots = solverTimeSlots.stream()
+                .filter(s -> slotsWithPrevConsecutive.contains(s.getId()))
+                .toList();
+        List<SolverTimeSlot> blockMidSlots = solverTimeSlots.stream()
+                .filter(s -> slotsWithNextConsecutive.contains(s.getId()) && slotsWithPrevConsecutive.contains(s.getId()))
+                .toList();
+
+        // Place hardest-to-satisfy lessons first in Construction Heuristic: parallel groups -> double periods -> lab/combined -> regular
+        List<Lesson> orderedLessons = new ArrayList<>(data.lessons());
+        orderedLessons.sort(Comparator
+                .comparingInt((Lesson l) -> {
+                    if (data.lessonParallelGroupKeyMap().containsKey(l.getId())) return 0;
+                    if (l.getBlockSize() != null && l.getBlockSize() >= 2) return 1;
+                    int clsCount = data.lessonClassIdsMap().getOrDefault(l.getId(), Set.of()).size();
+                    if (l.getRequiredRoomType() != null || l.getFixedRoomId() != null || clsCount > 1) return 2;
+                    return 3;
+                })
+                .thenComparing(l -> data.lessonParallelGroupKeyMap().getOrDefault(l.getId(), ""))
+                .thenComparing(Lesson::getId));
+
         List<LessonOccurrence> occurrences = new ArrayList<>();
         long nextOccurrenceId = 1L;
         int roomRoundRobinIdx = 0;
-        for (Lesson lesson : data.lessons()) {
+        for (Lesson lesson : orderedLessons) {
             SolverTeacher teacher = solverTeacherMap.get(lesson.getTeacherId());
             SolverSubject subject = solverSubjectMap.get(lesson.getSubjectId());
             Set<Long> classGroupIds = Collections.unmodifiableSet(
@@ -415,9 +449,10 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
             int parallelCount = parallelGroupKey != null ? groupLessonCounts.getOrDefault(parallelGroupKey, 1) : 0;
             int requiredCap = data.lessonRequiredCapacityMap().getOrDefault(lesson.getId(), 0);
 
-            // Pick a valid initial room (distributed round-robin across matching rooms) so CH on timeSlot has live room constraints,
-            // while still keeping room as a full @PlanningVariable for Local Search optimization.
-            SolverRoom initialRoom = pickInitialRoom(lesson, requiredCap, solverRooms, solverRoomById, roomRoundRobinIdx++);
+            List<SolverRoom> eligibleRooms = computeEligibleRooms(lesson, requiredCap, solverRooms, solverRoomById);
+            SolverRoom initialRoom = eligibleRooms.isEmpty()
+                    ? null
+                    : eligibleRooms.get(Math.floorMod(roomRoundRobinIdx++, eligibleRooms.size()));
 
             int periods = lesson.getPeriodsPerWeek();
             short blockSize = lesson.getBlockSize() != null ? lesson.getBlockSize() : 1;
@@ -434,6 +469,17 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                     blockInnerIndex = i % blockSize;
                 }
 
+                List<SolverTimeSlot> eligibleSlots = solverTimeSlots;
+                if (blockGroupKey != null) {
+                    if (blockInnerIndex == 0 && !blockStartSlots.isEmpty()) {
+                        eligibleSlots = blockStartSlots;
+                    } else if (blockInnerIndex == blockSize - 1 && !blockEndSlots.isEmpty()) {
+                        eligibleSlots = blockEndSlots;
+                    } else if (blockInnerIndex > 0 && blockInnerIndex < blockSize - 1 && !blockMidSlots.isEmpty()) {
+                        eligibleSlots = blockMidSlots;
+                    }
+                }
+
                 boolean isPinned = false;
                 SolverTimeSlot pinnedSlot = null;
                 SolverRoom assignedRoom = initialRoom;
@@ -443,11 +489,15 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                     if (candidateSlot != null) {
                         isPinned = true;
                         pinnedSlot = candidateSlot;
+                        eligibleSlots = List.of(candidateSlot);
                         if (pe.getRoomId() != null && solverRoomById.containsKey(pe.getRoomId())) {
                             assignedRoom = solverRoomById.get(pe.getRoomId());
                         }
                     }
                 }
+                List<SolverRoom> occEligibleRooms = (isPinned && assignedRoom != null)
+                        ? List.of(assignedRoom)
+                        : eligibleRooms;
 
                 occurrences.add(LessonOccurrence.builder()
                         .id(nextOccurrenceId++)
@@ -467,6 +517,8 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                         .fixedRoomId(lesson.getFixedRoomId())
                         .requiredCapacity(requiredCap)
                         .taughtByClassTeacher(taughtByClassTeacher)
+                        .eligibleTimeSlots(eligibleSlots)
+                        .eligibleRooms(occEligibleRooms)
                         .pinned(isPinned)
                         .timeSlot(pinnedSlot)
                         .room(assignedRoom)
@@ -488,27 +540,23 @@ public class TimetableSolverServiceImpl implements TimetableSolverService {
                 .build();
     }
 
-    private SolverRoom pickInitialRoom(
+    private List<SolverRoom> computeEligibleRooms(
             Lesson lesson,
             int requiredCap,
             List<SolverRoom> solverRooms,
-            Map<Long, SolverRoom> solverRoomById,
-            int seedIdx
+            Map<Long, SolverRoom> solverRoomById
     ) {
         if (lesson.getFixedRoomId() != null && solverRoomById.containsKey(lesson.getFixedRoomId())) {
-            return solverRoomById.get(lesson.getFixedRoomId());
+            return List.of(solverRoomById.get(lesson.getFixedRoomId()));
         }
         if (solverRooms.isEmpty()) {
-            return null;
+            return List.of();
         }
         List<SolverRoom> eligible = solverRooms.stream()
                 .filter(r -> (lesson.getRequiredRoomType() == null || r.getType() == lesson.getRequiredRoomType())
                         && (requiredCap <= 0 || r.getCapacity() == null || r.getCapacity() >= requiredCap))
                 .toList();
-        if (!eligible.isEmpty()) {
-            return eligible.get(Math.floorMod(seedIdx, eligible.size()));
-        }
-        return solverRooms.get(Math.floorMod(seedIdx, solverRooms.size()));
+        return eligible.isEmpty() ? solverRooms : eligible;
     }
 
     private ConstraintWeightOverrides<HardSoftScore> buildWeightOverrides(List<ConstraintConfig> configs) {

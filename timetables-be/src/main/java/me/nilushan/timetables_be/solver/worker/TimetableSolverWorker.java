@@ -5,8 +5,12 @@ import ai.timefold.solver.core.api.solver.SolverJob;
 import ai.timefold.solver.core.api.solver.SolverManager;
 import ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig;
 import ai.timefold.solver.core.config.constructionheuristic.placer.QueuedEntityPlacerConfig;
+import ai.timefold.solver.core.config.heuristic.selector.common.SelectionCacheType;
 import ai.timefold.solver.core.config.heuristic.selector.entity.EntitySelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.composite.UnionMoveSelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.factory.MoveListFactoryConfig;
 import ai.timefold.solver.core.config.heuristic.selector.move.generic.ChangeMoveSelectorConfig;
+import ai.timefold.solver.core.config.heuristic.selector.move.generic.SwapMoveSelectorConfig;
 import ai.timefold.solver.core.config.heuristic.selector.value.ValueSelectorConfig;
 import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
 import ai.timefold.solver.core.config.solver.EnvironmentMode;
@@ -99,9 +103,17 @@ public class TimetableSolverWorker {
                     .withEntityClasses(LessonOccurrence.class)
                     .withConstraintProviderClass(TimetableConstraintProvider.class)
                     .withPhases(
-                            buildConstructionPhase("room", "roomPlacerEntity"),
                             buildConstructionPhase("timeSlot", "timeSlotPlacerEntity"),
-                            new LocalSearchPhaseConfig()
+                            buildConstructionPhase("room", "roomPlacerEntity"),
+                            new LocalSearchPhaseConfig().withMoveSelectorConfig(
+                                    new UnionMoveSelectorConfig(List.of(
+                                            new ChangeMoveSelectorConfig(),
+                                            new SwapMoveSelectorConfig(),
+                                            new MoveListFactoryConfig()
+                                                    .withMoveListFactoryClass(GroupAndBlockMoveFactory.class)
+                                                    .withCacheType(SelectionCacheType.STEP)
+                                    ))
+                            )
                     );
 
             this.solverManager = SolverManager.create(

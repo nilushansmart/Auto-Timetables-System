@@ -323,19 +323,14 @@ public class TimetableServiceImpl implements TimetableService {
         versionRepository.findBySchoolIdAndId(schoolId, versionId)
                 .orElseThrow(() -> new ResourceNotFoundException("TimetableVersion", versionId));
 
-        return request.timeSlotIds().stream()
-                .map(slotId -> {
-                    ClashCheckResult res = clashDetectionService.checkClash(
-                            schoolId,
-                            versionId,
-                            request.lessonId(),
-                            slotId,
-                            request.roomId(),
-                            request.excludeEntryId()
-                    );
-                    return new SlotClashCheckItem(slotId, res.hasClash(), res.clashType(), res.reason());
-                })
-                .toList();
+        return clashDetectionService.checkClashesBatch(
+                schoolId,
+                versionId,
+                request.lessonId(),
+                request.timeSlotIds(),
+                request.roomId(),
+                request.excludeEntryId()
+        );
     }
 
     private TimetableVersionResponse mapToVersionResponse(TimetableVersion v) {

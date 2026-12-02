@@ -199,10 +199,12 @@ class TimetableSolverWorkerTest {
 
         LessonOccurrence occ1 = LessonOccurrence.builder()
                 .id(1L).lessonId(10L).occurrenceIndex(0).teacher(teacher).subject(subject)
-                .classGroupIds(Set.of(1L)).maxPerDay((short) 1).requiredCapacity(35).build();
+                .classGroupIds(Set.of(1L)).maxPerDay((short) 1).requiredCapacity(35)
+                .eligibleTimeSlots(List.of(slot1, slot2)).eligibleRooms(List.of(room1)).build();
         LessonOccurrence occ2 = LessonOccurrence.builder()
                 .id(2L).lessonId(10L).occurrenceIndex(1).teacher(teacher).subject(subject)
-                .classGroupIds(Set.of(1L)).maxPerDay((short) 1).requiredCapacity(35).build();
+                .classGroupIds(Set.of(1L)).maxPerDay((short) 1).requiredCapacity(35)
+                .eligibleTimeSlots(List.of(slot1, slot2)).eligibleRooms(List.of(room1)).build();
 
         TimetableSolution problem = TimetableSolution.builder()
                 .teachers(List.of(teacher))

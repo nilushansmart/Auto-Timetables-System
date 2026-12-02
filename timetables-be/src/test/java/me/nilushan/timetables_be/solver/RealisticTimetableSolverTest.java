@@ -141,6 +141,8 @@ class RealisticTimetableSolverTest {
                             .classGroupIds(Set.of(classId))
                             .maxPerDay(subjectMaxPerDay[s])
                             .requiredCapacity(38)
+                            .eligibleTimeSlots(timeSlots)
+                            .eligibleRooms(rooms)
                             .room(initialRoom)
                             .build());
                 }

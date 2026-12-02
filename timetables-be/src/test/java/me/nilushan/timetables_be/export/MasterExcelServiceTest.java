@@ -47,6 +47,7 @@ class MasterExcelServiceTest {
     @Mock private ClassGroupRepository classGroupRepository;
     @Mock private LessonRepository lessonRepository;
     @Mock private LessonClassRepository lessonClassRepository;
+    @Mock private LessonGroupRepository lessonGroupRepository;
 
     private MasterExcelServiceImpl excelService;
 
@@ -55,7 +56,8 @@ class MasterExcelServiceTest {
         excelService = new MasterExcelServiceImpl(
                 subjectRepository, teacherRepository, roomRepository,
                 academicYearRepository, gradeRepository, mediumRepository,
-                classGroupRepository, lessonRepository, lessonClassRepository
+                classGroupRepository, lessonRepository, lessonClassRepository,
+                lessonGroupRepository
         );
         TenantContext.setSchoolId(1L);
     }

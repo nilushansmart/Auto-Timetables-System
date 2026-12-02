@@ -7,6 +7,7 @@ import me.nilushan.timetables_be.export.dto.ExcelImportResult;
 import me.nilushan.timetables_be.export.dto.ExcelRowError;
 import me.nilushan.timetables_be.model.entity.*;
 import me.nilushan.timetables_be.model.enums.GradeLevel;
+import me.nilushan.timetables_be.model.enums.GroupType;
 import me.nilushan.timetables_be.model.enums.RoomType;
 import me.nilushan.timetables_be.repository.*;
 import me.nilushan.timetables_be.security.TenantContext;
@@ -39,12 +40,13 @@ public class MasterExcelServiceImpl implements MasterExcelService {
     private final ClassGroupRepository classGroupRepository;
     private final LessonRepository lessonRepository;
     private final LessonClassRepository lessonClassRepository;
+    private final LessonGroupRepository lessonGroupRepository;
 
     private record ParsedSubject(int rowNum, String code, String nameEn, String nameSi, String nameTa, boolean isReligion, boolean isPractical) {}
     private record ParsedTeacher(int rowNum, String staffNo, String fullName, String shortCode, String email, String phone, Short maxWeek, Short maxDay, boolean active) {}
     private record ParsedRoom(int rowNum, String name, RoomType type, Short capacity) {}
     private record ParsedClass(int rowNum, Short year, Short gradeNo, GradeLevel level, String mediumCode, String name, String classTeacherShortCode, Short studentCount) {}
-    private record ParsedLesson(int rowNum, Short year, String subjectCode, String teacherShortCode, List<String> classNames, Short periodsPerWeek, Short blockSize, Short maxPerDay, RoomType requiredRoomType, String fixedRoomName) {}
+    private record ParsedLesson(int rowNum, Short year, String subjectCode, String teacherShortCode, List<String> classNames, Short periodsPerWeek, Short blockSize, Short maxPerDay, RoomType requiredRoomType, String fixedRoomName, String lessonGroupName, GroupType groupType) {}
 
     private Long requireSchoolId() {
         Long schoolId = TenantContext.getSchoolId();
@@ -81,7 +83,7 @@ public class MasterExcelServiceImpl implements MasterExcelService {
             writeRow(info, 2, null, "Teachers", "staff_no, full_name, short_code", "Optional: email, phone, max_periods_week (1-50), max_periods_day (1-12), active");
             writeRow(info, 3, null, "Rooms", "name, type, capacity", "Room types: CLASSROOM, SCIENCE_LAB, ICT_LAB, HALL, GROUND, LIBRARY, ART_ROOM, OTHER");
             writeRow(info, 4, null, "Classes", "academic_year, grade_no, grade_level, medium_code, class_name", "grade_level: PRIMARY, JUNIOR_SECONDARY, OL, AL; medium_code: SI, TA, EN");
-            writeRow(info, 5, null, "Lessons", "academic_year, subject_code, teacher_short_code, class_names, periods_per_week", "class_names comma-separated for combined classes (e.g. 12-A,12-B); block_size defaults to 1");
+            writeRow(info, 5, null, "Lessons", "academic_year, subject_code, teacher_short_code, class_names, periods_per_week", "Optional: block_size (1..4), max_per_day, required_room_type, fixed_room_name, lesson_group, group_type (RELIGION/BASKET/STREAM_ELECTIVE/COMBINED)");
             autoSize(info, 3);
 
             // Subjects
@@ -165,7 +167,7 @@ public class MasterExcelServiceImpl implements MasterExcelService {
 
             // Lessons
             Sheet lessonSheet = wb.createSheet("Lessons");
-            writeRow(lessonSheet, 0, hdrStyle, "academic_year", "subject_code", "teacher_short_code", "class_names", "periods_per_week", "block_size", "max_per_day", "required_room_type", "fixed_room_name");
+            writeRow(lessonSheet, 0, hdrStyle, "academic_year", "subject_code", "teacher_short_code", "class_names", "periods_per_week", "block_size", "max_per_day", "required_room_type", "fixed_room_name", "lesson_group", "group_type");
             if (includeLiveData) {
                 Map<Long, AcademicYear> ayMap = academicYearRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent()
                         .stream().collect(Collectors.toMap(AcademicYear::getId, Function.identity()));
@@ -177,6 +179,8 @@ public class MasterExcelServiceImpl implements MasterExcelService {
                         .stream().collect(Collectors.toMap(Room::getId, Function.identity()));
                 Map<Long, ClassGroup> clsMap = classGroupRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent()
                         .stream().collect(Collectors.toMap(ClassGroup::getId, Function.identity()));
+                Map<Long, LessonGroup> groupMap = lessonGroupRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent()
+                        .stream().collect(Collectors.toMap(LessonGroup::getId, Function.identity()));
 
                 int r = 1;
                 for (Lesson l : lessonRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent()) {
@@ -184,6 +188,7 @@ public class MasterExcelServiceImpl implements MasterExcelService {
                     Subject sub = subMap.get(l.getSubjectId());
                     Teacher t = teachMap.get(l.getTeacherId());
                     Room fixed = l.getFixedRoomId() != null ? roomMap.get(l.getFixedRoomId()) : null;
+                    LessonGroup lg = l.getLessonGroupId() != null ? groupMap.get(l.getLessonGroupId()) : null;
                     String clsJoined = lessonClassRepository.findByIdLessonId(l.getId()).stream()
                             .map(lc -> clsMap.get(lc.getId().getClassGroupId()))
                             .filter(Objects::nonNull)
@@ -199,12 +204,14 @@ public class MasterExcelServiceImpl implements MasterExcelService {
                             String.valueOf(l.getBlockSize()),
                             String.valueOf(l.getMaxPerDay()),
                             l.getRequiredRoomType() != null ? l.getRequiredRoomType().name() : "",
-                            fixed != null ? fixed.getName() : "");
+                            fixed != null ? fixed.getName() : "",
+                            lg != null ? safe(lg.getName()) : "",
+                            lg != null && lg.getType() != null ? lg.getType().name() : "");
                 }
             } else {
-                writeRow(lessonSheet, 1, null, "2026", "MATH", "NP", "10-A", "5", "1", "2", "", "Room 101");
+                writeRow(lessonSheet, 1, null, "2026", "MATH", "NP", "10-A", "5", "1", "2", "", "Room 101", "", "");
             }
-            autoSize(lessonSheet, 9);
+            autoSize(lessonSheet, 11);
 
             wb.write(out);
             return out.toByteArray();
@@ -255,6 +262,13 @@ public class MasterExcelServiceImpl implements MasterExcelService {
         Set<String> availableClassKeys = new HashSet<>(existingClassesByYearAndName.keySet());
 
         try (InputStream is = file.getInputStream(); Workbook wb = WorkbookFactory.create(is)) {
+            if (wb.getSheet("Subjects") == null && wb.getSheet("Teachers") == null
+                    && wb.getSheet("Rooms") == null && wb.getSheet("Classes") == null
+                    && wb.getSheet("Lessons") == null) {
+                errors.add(new ExcelRowError("Workbook", 1, "sheets", "",
+                        "No recognized sheets found. Expected at least one of: Subjects, Teachers, Rooms, Classes, Lessons"));
+            }
+
             // 1. Subjects
             Sheet subSheet = wb.getSheet("Subjects");
             if (subSheet != null) {
@@ -399,7 +413,7 @@ public class MasterExcelServiceImpl implements MasterExcelService {
             if (lessonSheet != null) {
                 for (int r = 1; r <= lessonSheet.getLastRowNum(); r++) {
                     Row row = lessonSheet.getRow(r);
-                    if (isRowBlank(row, 9)) continue;
+                    if (isRowBlank(row, 11)) continue;
                     int excelRow = r + 1;
                     Short year = parseShortRange(cellStr(row, 0), null, 2000, 2100, "Lessons", excelRow, "academic_year", errors);
                     String subCode = cellStr(row, 1).toUpperCase(Locale.ROOT);
@@ -411,6 +425,16 @@ public class MasterExcelServiceImpl implements MasterExcelService {
                     String reqRoomRaw = cellStr(row, 7);
                     RoomType reqRoomType = reqRoomRaw.isBlank() ? null : parseEnum(RoomType.class, reqRoomRaw, null, "Lessons", excelRow, "required_room_type", errors);
                     String fixedRoom = blankToNull(cellStr(row, 8));
+                    String lessonGroupName = blankToNull(cellStr(row, 9));
+                    String groupTypeRaw = cellStr(row, 10);
+                    GroupType groupType = null;
+                    if (lessonGroupName != null) {
+                        GroupType inferred = lessonGroupName.toUpperCase(Locale.ROOT).startsWith("REL")
+                                ? GroupType.RELIGION : GroupType.BASKET;
+                        groupType = groupTypeRaw.isBlank()
+                                ? inferred
+                                : parseEnum(GroupType.class, groupTypeRaw, inferred, "Lessons", excelRow, "group_type", errors);
+                    }
 
                     if (subCode.isBlank() || !availableSubjectCodes.contains(subCode)) {
                         errors.add(new ExcelRowError("Lessons", excelRow, "subject_code", subCode, "Unknown subject code (not in Subjects sheet or database)"));
@@ -436,7 +460,7 @@ public class MasterExcelServiceImpl implements MasterExcelService {
                     }
 
                     if (year != null && !subCode.isBlank() && !teachCode.isBlank() && !clsNames.isEmpty() && periods != null && blockSize != null && maxPerDay != null) {
-                        parsedLessons.add(new ParsedLesson(excelRow, year, subCode, teachCode, clsNames, periods, blockSize, maxPerDay, reqRoomType, fixedRoom));
+                        parsedLessons.add(new ParsedLesson(excelRow, year, subCode, teachCode, clsNames, periods, blockSize, maxPerDay, reqRoomType, fixedRoom, lessonGroupName, groupType));
                     }
                 }
             }
@@ -540,6 +564,16 @@ public class MasterExcelServiceImpl implements MasterExcelService {
             }
         }
 
+        Map<String, LessonGroup> groupByYearAndName = new HashMap<>();
+        boolean needsGroups = parsedLessons.stream().anyMatch(pl -> pl.lessonGroupName() != null);
+        if (needsGroups) {
+            var groupPage = lessonGroupRepository.findBySchoolId(schoolId, Pageable.unpaged());
+            if (groupPage != null) {
+                groupPage.getContent().forEach(g ->
+                        groupByYearAndName.putIfAbsent(g.getAcademicYearId() + ":" + g.getName().toUpperCase(Locale.ROOT), g));
+            }
+        }
+
         int lessonCount = 0;
         for (ParsedLesson pl : parsedLessons) {
             AcademicYear ay = ayByYear.computeIfAbsent(pl.year(), y ->
@@ -548,11 +582,25 @@ public class MasterExcelServiceImpl implements MasterExcelService {
             Teacher t = existingTeachersByCode.get(pl.teacherShortCode());
             Room fixedRoom = pl.fixedRoomName() != null ? existingRoomsByName.get(pl.fixedRoomName().toUpperCase(Locale.ROOT)) : null;
 
+            Long lessonGroupId = null;
+            if (pl.lessonGroupName() != null) {
+                String gKey = ay.getId() + ":" + pl.lessonGroupName().toUpperCase(Locale.ROOT);
+                LessonGroup lg = groupByYearAndName.computeIfAbsent(gKey, k ->
+                        lessonGroupRepository.save(LessonGroup.builder()
+                                .schoolId(schoolId)
+                                .academicYearId(ay.getId())
+                                .name(pl.lessonGroupName())
+                                .type(pl.groupType() != null ? pl.groupType() : GroupType.BASKET)
+                                .build()));
+                lessonGroupId = lg.getId();
+            }
+
             Lesson savedLesson = lessonRepository.save(Lesson.builder()
                     .schoolId(schoolId)
                     .academicYearId(ay.getId())
                     .subjectId(sub.getId())
                     .teacherId(t.getId())
+                    .lessonGroupId(lessonGroupId)
                     .periodsPerWeek(pl.periodsPerWeek())
                     .blockSize(pl.blockSize())
                     .maxPerDay(pl.maxPerDay())

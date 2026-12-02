@@ -79,8 +79,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
             List<ClassGroup> allClasses,
             List<Teacher> allTeachers,
             List<Room> allRooms,
-            Map<Long, List<ClassGroup>> classesByLesson
-    ) {}
+            Map<Long, List<ClassGroup>> classesByLesson) {
+    }
 
     private Long requireSchoolId() {
         Long schoolId = TenantContext.getSchoolId();
@@ -108,7 +108,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
         }
         List<Short> periods = slots.stream().map(TimeSlot::getPeriodNo).distinct().sorted().toList();
         Map<String, TimeSlot> slotByDayPeriod = slots.stream()
-                .collect(Collectors.toMap(s -> s.getDayOfWeek() + "-" + s.getPeriodNo(), Function.identity(), (a, b) -> a));
+                .collect(Collectors.toMap(s -> s.getDayOfWeek() + "-" + s.getPeriodNo(), Function.identity(),
+                        (a, b) -> a));
 
         List<TimetableEntry> entries = entryRepository.findByVersionId(versionId);
         Map<Long, Lesson> lessons = lessonRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent().stream()
@@ -118,7 +119,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
         List<Teacher> teacherList = teacherRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent().stream()
                 .sorted(Comparator.comparing(Teacher::getFullName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        Map<Long, Teacher> teachers = teacherList.stream().collect(Collectors.toMap(Teacher::getId, Function.identity()));
+        Map<Long, Teacher> teachers = teacherList.stream()
+                .collect(Collectors.toMap(Teacher::getId, Function.identity()));
         List<Room> roomList = roomRepository.findBySchoolIdOrderByTypeAscNameAsc(schoolId).stream()
                 .sorted(Comparator.comparing(Room::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
@@ -129,7 +131,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                 .stream()
                 .sorted(Comparator.comparing(ClassGroup::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
-        Map<Long, ClassGroup> classMap = classList.stream().collect(Collectors.toMap(ClassGroup::getId, Function.identity()));
+        Map<Long, ClassGroup> classMap = classList.stream()
+                .collect(Collectors.toMap(ClassGroup::getId, Function.identity()));
 
         Map<Long, List<ClassGroup>> classesByLesson = new HashMap<>();
         for (Lesson lesson : lessons.values()) {
@@ -142,8 +145,7 @@ public class TimetableExportServiceImpl implements TimetableExportService {
 
         return new ExportContext(
                 school, version, term, ay, slots, days, periods, slotByDayPeriod,
-                entries, lessons, subjects, teachers, rooms, classList, teacherList, roomList, classesByLesson
-        );
+                entries, lessons, subjects, teachers, rooms, classList, teacherList, roomList, classesByLesson);
     }
 
     // ====================== PDF EXPORTS ======================
@@ -171,7 +173,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                 return;
             }
             for (int i = 0; i < targets.size(); i++) {
-                if (i > 0) doc.newPage();
+                if (i > 0)
+                    doc.newPage();
                 appendClassPage(doc, ctx, targets.get(i), normLang);
             }
         });
@@ -200,7 +203,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                 return;
             }
             for (int i = 0; i < targets.size(); i++) {
-                if (i > 0) doc.newPage();
+                if (i > 0)
+                    doc.newPage();
                 appendTeacherPage(doc, ctx, targets.get(i), normLang);
             }
         });
@@ -229,7 +233,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                 return;
             }
             for (int i = 0; i < targets.size(); i++) {
-                if (i > 0) doc.newPage();
+                if (i > 0)
+                    doc.newPage();
                 appendRoomPage(doc, ctx, targets.get(i), normLang);
             }
         });
@@ -287,7 +292,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
     public byte[] exportTeacherExcel(Long versionId, Long teacherId, String lang) {
         ExportContext ctx = loadContext(versionId);
         Teacher teacher = ctx.teachers().get(teacherId);
-        if (teacher == null) throw new ResourceNotFoundException("Teacher", teacherId);
+        if (teacher == null)
+            throw new ResourceNotFoundException("Teacher", teacherId);
         String normLang = LocalizationHelper.normalizeLang(lang);
         return renderWorkbook(wb -> {
             Set<String> used = new HashSet<>();
@@ -322,7 +328,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
     public byte[] exportRoomExcel(Long versionId, Long roomId, String lang) {
         ExportContext ctx = loadContext(versionId);
         Room room = ctx.rooms().get(roomId);
-        if (room == null) throw new ResourceNotFoundException("Room", roomId);
+        if (room == null)
+            throw new ResourceNotFoundException("Room", roomId);
         String normLang = LocalizationHelper.normalizeLang(lang);
         return renderWorkbook(wb -> {
             Set<String> used = new HashSet<>();
@@ -463,18 +470,20 @@ public class TimetableExportServiceImpl implements TimetableExportService {
         doc.add(p);
     }
 
-    private void addPageHeader(Document doc, ExportContext ctx, String mainTitle, String rightSubtitle, String lang) throws Exception {
+    private void addPageHeader(Document doc, ExportContext ctx, String mainTitle, String rightSubtitle, String lang)
+            throws Exception {
         Paragraph schoolLine = new Paragraph(pdfFonts.buildPhrase(ctx.school().getName(), 11f, true, INDIGO_DARK));
         schoolLine.setSpacingAfter(2f);
         doc.add(schoolLine);
 
         String termLabel = ctx.academicYear() != null && ctx.term() != null
-                ? ctx.academicYear().getYear() + " — " + LocalizationHelper.label("term", lang) + " " + ctx.term().getTermNo()
+                ? ctx.academicYear().getYear() + " — " + LocalizationHelper.label("term", lang) + " "
+                        + ctx.term().getTermNo()
                 : "";
         String versionLabel = LocalizationHelper.label("version", lang) + ": " + ctx.version().getName()
                 + " (" + ctx.version().getStatus().name() + ")";
 
-        PdfPTable headerBar = new PdfPTable(new float[]{2.2f, 1.5f});
+        PdfPTable headerBar = new PdfPTable(new float[] { 2.2f, 1.5f });
         headerBar.setWidthPercentage(100f);
         headerBar.setSpacingAfter(8f);
 
@@ -503,8 +512,7 @@ public class TimetableExportServiceImpl implements TimetableExportService {
             String subtitle,
             List<TimetableEntry> scopedEntries,
             CellPerspective perspective,
-            String lang
-    ) throws Exception {
+            String lang) throws Exception {
         addPageHeader(doc, ctx, title, subtitle, lang);
 
         List<Short> periods = ctx.periods();
@@ -515,9 +523,9 @@ public class TimetableExportServiceImpl implements TimetableExportService {
 
         int colCount = 1 + periods.size();
         float[] widths = new float[colCount];
-        widths[0] = 1.25f;
+        widths[0] = 1.75f;
         for (int i = 1; i < colCount; i++) {
-            widths[i] = 1.6f;
+            widths[i] = 1.55f;
         }
 
         PdfPTable table = new PdfPTable(widths);
@@ -534,7 +542,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                     .orElse(null);
             String periodLabel = LocalizationHelper.label("period", lang) + " " + p;
             if (sample != null && sample.getStartTime() != null && sample.getEndTime() != null) {
-                periodLabel += "\n" + sample.getStartTime().format(TIME_FMT) + "-" + sample.getEndTime().format(TIME_FMT);
+                periodLabel += "\n" + sample.getStartTime().format(TIME_FMT) + "-"
+                        + sample.getEndTime().format(TIME_FMT);
             }
             table.addCell(styledHeaderCell(periodLabel, lang));
         }
@@ -543,10 +552,11 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                 .collect(Collectors.groupingBy(TimetableEntry::getTimeSlotId));
 
         for (Short day : ctx.days()) {
-            PdfPCell dayCell = new PdfPCell(pdfFonts.buildPhrase(LocalizationHelper.dayName(day, lang), 8.5f, true, INDIGO_DARK));
+            PdfPCell dayCell = new PdfPCell(
+                    pdfFonts.buildPhrase(LocalizationHelper.dayName(day, lang), 7.5f, true, INDIGO_DARK));
             dayCell.setBackgroundColor(new Color(248, 250, 252));
             dayCell.setBorderColor(CELL_BORDER);
-            dayCell.setPadding(6f);
+            dayCell.setPadding(4.5f);
             dayCell.setHorizontalAlignment(Element.ALIGN_CENTER);
             dayCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
             table.addCell(dayCell);
@@ -563,7 +573,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
 
                 if (slot.getSlotType() != SlotType.TEACHING) {
                     PdfPCell breakCell = new PdfPCell(
-                            pdfFonts.buildPhrase(LocalizationHelper.slotTypeLabel(slot.getSlotType(), lang), 8f, true, TEXT_MUTED));
+                            pdfFonts.buildPhrase(LocalizationHelper.slotTypeLabel(slot.getSlotType(), lang), 8f, true,
+                                    TEXT_MUTED));
                     breakCell.setBackgroundColor(INTERVAL_BG);
                     breakCell.setBorderColor(CELL_BORDER);
                     breakCell.setHorizontalAlignment(Element.ALIGN_CENTER);
@@ -610,7 +621,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                 .collect(Collectors.groupingBy(TimetableEntry::getTimeSlotId));
 
         for (int di = 0; di < days.size(); di++) {
-            if (di > 0) doc.newPage();
+            if (di > 0)
+                doc.newPage();
             Short day = days.get(di);
             String title = LocalizationHelper.label("master_timetable", lang)
                     + " — " + LocalizationHelper.dayName(day, lang);
@@ -714,8 +726,10 @@ public class TimetableExportServiceImpl implements TimetableExportService {
         String cleaned = (raw == null || raw.isBlank() ? "Sheet" : raw)
                 .replaceAll("[\\\\/?*\\[\\]:]", " ")
                 .trim();
-        if (cleaned.isEmpty()) cleaned = "Sheet";
-        if (cleaned.length() > 28) cleaned = cleaned.substring(0, 28).trim();
+        if (cleaned.isEmpty())
+            cleaned = "Sheet";
+        if (cleaned.length() > 28)
+            cleaned = cleaned.substring(0, 28).trim();
 
         String candidate = cleaned;
         int counter = 2;
@@ -735,16 +749,20 @@ public class TimetableExportServiceImpl implements TimetableExportService {
             String title,
             List<TimetableEntry> scopedEntries,
             CellPerspective perspective,
-            String lang
-    ) {
+            String lang) {
         List<Short> periods = ctx.periods();
         int colCount = 1 + periods.size();
 
-        CellStyle titleStyle = createExcelStyle(wb, true, (short) 13, IndexedColors.INDIGO.getIndex(), IndexedColors.WHITE.getIndex(), HorizontalAlignment.LEFT);
-        CellStyle headerStyle = createExcelStyle(wb, true, (short) 10, IndexedColors.GREY_25_PERCENT.getIndex(), IndexedColors.BLACK.getIndex(), HorizontalAlignment.CENTER);
-        CellStyle dayStyle = createExcelStyle(wb, true, (short) 10, IndexedColors.GREY_25_PERCENT.getIndex(), IndexedColors.BLACK.getIndex(), HorizontalAlignment.CENTER);
-        CellStyle breakStyle = createExcelStyle(wb, true, (short) 9, IndexedColors.LIGHT_YELLOW.getIndex(), IndexedColors.GREY_50_PERCENT.getIndex(), HorizontalAlignment.CENTER);
-        CellStyle dataStyle = createExcelStyle(wb, false, (short) 9, IndexedColors.WHITE.getIndex(), IndexedColors.BLACK.getIndex(), HorizontalAlignment.LEFT);
+        CellStyle titleStyle = createExcelStyle(wb, true, (short) 13, IndexedColors.INDIGO.getIndex(),
+                IndexedColors.WHITE.getIndex(), HorizontalAlignment.LEFT);
+        CellStyle headerStyle = createExcelStyle(wb, true, (short) 10, IndexedColors.GREY_25_PERCENT.getIndex(),
+                IndexedColors.BLACK.getIndex(), HorizontalAlignment.CENTER);
+        CellStyle dayStyle = createExcelStyle(wb, true, (short) 10, IndexedColors.GREY_25_PERCENT.getIndex(),
+                IndexedColors.BLACK.getIndex(), HorizontalAlignment.CENTER);
+        CellStyle breakStyle = createExcelStyle(wb, true, (short) 9, IndexedColors.LIGHT_YELLOW.getIndex(),
+                IndexedColors.GREY_50_PERCENT.getIndex(), HorizontalAlignment.CENTER);
+        CellStyle dataStyle = createExcelStyle(wb, false, (short) 9, IndexedColors.WHITE.getIndex(),
+                IndexedColors.BLACK.getIndex(), HorizontalAlignment.LEFT);
 
         Row r0 = sheet.createRow(0);
         r0.setHeightInPoints(24f);
@@ -769,7 +787,8 @@ public class TimetableExportServiceImpl implements TimetableExportService {
                     .findFirst().orElse(null);
             String label = LocalizationHelper.label("period", lang) + " " + p;
             if (sample != null && sample.getStartTime() != null) {
-                label += " (" + sample.getStartTime().format(TIME_FMT) + "-" + sample.getEndTime().format(TIME_FMT) + ")";
+                label += " (" + sample.getStartTime().format(TIME_FMT) + "-" + sample.getEndTime().format(TIME_FMT)
+                        + ")";
             }
             Cell pCell = headerRow.createCell(pi + 1);
             pCell.setCellValue(label);
@@ -818,21 +837,28 @@ public class TimetableExportServiceImpl implements TimetableExportService {
         }
     }
 
-    private void writeMasterDaySheet(Workbook wb, Sheet sheet, ExportContext ctx, Short day, String dayTitle, String lang) {
+    private void writeMasterDaySheet(Workbook wb, Sheet sheet, ExportContext ctx, Short day, String dayTitle,
+            String lang) {
         List<Short> periods = ctx.periods();
         int colCount = 1 + periods.size();
 
-        CellStyle titleStyle = createExcelStyle(wb, true, (short) 12, IndexedColors.INDIGO.getIndex(), IndexedColors.WHITE.getIndex(), HorizontalAlignment.LEFT);
-        CellStyle headerStyle = createExcelStyle(wb, true, (short) 10, IndexedColors.GREY_25_PERCENT.getIndex(), IndexedColors.BLACK.getIndex(), HorizontalAlignment.CENTER);
-        CellStyle breakStyle = createExcelStyle(wb, true, (short) 9, IndexedColors.LIGHT_YELLOW.getIndex(), IndexedColors.GREY_50_PERCENT.getIndex(), HorizontalAlignment.CENTER);
-        CellStyle dataStyle = createExcelStyle(wb, false, (short) 9, IndexedColors.WHITE.getIndex(), IndexedColors.BLACK.getIndex(), HorizontalAlignment.LEFT);
+        CellStyle titleStyle = createExcelStyle(wb, true, (short) 12, IndexedColors.INDIGO.getIndex(),
+                IndexedColors.WHITE.getIndex(), HorizontalAlignment.LEFT);
+        CellStyle headerStyle = createExcelStyle(wb, true, (short) 10, IndexedColors.GREY_25_PERCENT.getIndex(),
+                IndexedColors.BLACK.getIndex(), HorizontalAlignment.CENTER);
+        CellStyle breakStyle = createExcelStyle(wb, true, (short) 9, IndexedColors.LIGHT_YELLOW.getIndex(),
+                IndexedColors.GREY_50_PERCENT.getIndex(), HorizontalAlignment.CENTER);
+        CellStyle dataStyle = createExcelStyle(wb, false, (short) 9, IndexedColors.WHITE.getIndex(),
+                IndexedColors.BLACK.getIndex(), HorizontalAlignment.LEFT);
 
         Row r0 = sheet.createRow(0);
         r0.setHeightInPoints(24f);
         Cell c0 = r0.createCell(0);
-        c0.setCellValue(ctx.school().getName() + " — " + LocalizationHelper.label("master_timetable", lang) + " (" + dayTitle + ")");
+        c0.setCellValue(ctx.school().getName() + " — " + LocalizationHelper.label("master_timetable", lang) + " ("
+                + dayTitle + ")");
         c0.setCellStyle(titleStyle);
-        if (colCount > 1) sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, colCount - 1));
+        if (colCount > 1)
+            sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, colCount - 1));
 
         Row header = sheet.createRow(2);
         header.setHeightInPoints(24f);
@@ -893,8 +919,7 @@ public class TimetableExportServiceImpl implements TimetableExportService {
             short fontSize,
             short bgColor,
             short fontColor,
-            HorizontalAlignment align
-    ) {
+            HorizontalAlignment align) {
         CellStyle style = wb.createCellStyle();
         org.apache.poi.ss.usermodel.Font font = wb.createFont();
         font.setBold(bold);

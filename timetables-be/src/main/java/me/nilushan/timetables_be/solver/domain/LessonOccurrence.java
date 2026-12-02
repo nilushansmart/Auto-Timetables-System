@@ -3,6 +3,7 @@ package me.nilushan.timetables_be.solver.domain;
 import ai.timefold.solver.core.api.domain.entity.PlanningEntity;
 import ai.timefold.solver.core.api.domain.entity.PlanningPin;
 import ai.timefold.solver.core.api.domain.lookup.PlanningId;
+import ai.timefold.solver.core.api.domain.valuerange.ValueRangeProvider;
 import ai.timefold.solver.core.api.domain.variable.PlanningVariable;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -13,6 +14,7 @@ import lombok.Setter;
 import me.nilushan.timetables_be.model.enums.RoomType;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -62,13 +64,35 @@ public class LessonOccurrence {
     // True when teacher is the class teacher of at least one linked classGroup
     private boolean taughtByClassTeacher;
 
+    @Builder.Default
+    private List<SolverTimeSlot> eligibleTimeSlots = Collections.emptyList();
+
+    @Builder.Default
+    private List<SolverRoom> eligibleRooms = Collections.emptyList();
+
+    @ValueRangeProvider(id = "eligibleTimeSlotRange")
+    public List<SolverTimeSlot> getEligibleTimeSlotRange() {
+        if ((eligibleTimeSlots == null || eligibleTimeSlots.isEmpty()) && timeSlot != null) {
+            return List.of(timeSlot);
+        }
+        return eligibleTimeSlots;
+    }
+
+    @ValueRangeProvider(id = "eligibleRoomRange")
+    public List<SolverRoom> getEligibleRoomRange() {
+        if ((eligibleRooms == null || eligibleRooms.isEmpty()) && room != null) {
+            return List.of(room);
+        }
+        return eligibleRooms;
+    }
+
     @PlanningPin
     private boolean pinned;
 
-    @PlanningVariable(valueRangeProviderRefs = "timeSlotRange")
+    @PlanningVariable(valueRangeProviderRefs = "eligibleTimeSlotRange")
     private SolverTimeSlot timeSlot;
 
-    @PlanningVariable(valueRangeProviderRefs = "roomRange")
+    @PlanningVariable(valueRangeProviderRefs = "eligibleRoomRange")
     private SolverRoom room;
 
     public Short getDayOfWeek() {

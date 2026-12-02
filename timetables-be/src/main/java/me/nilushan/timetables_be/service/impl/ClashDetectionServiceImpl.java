@@ -2,6 +2,7 @@ package me.nilushan.timetables_be.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import me.nilushan.timetables_be.dto.timetable.ClashCheckResult;
+import me.nilushan.timetables_be.dto.timetable.SlotClashCheckItem;
 import me.nilushan.timetables_be.exception.ConflictException;
 import me.nilushan.timetables_be.exception.ResourceNotFoundException;
 import me.nilushan.timetables_be.model.entity.*;
@@ -145,5 +146,149 @@ public class ClashDetectionServiceImpl implements ClashDetectionService {
         }
 
         return ClashCheckResult.ok();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SlotClashCheckItem> checkClashesBatch(Long schoolId, Long versionId, Long lessonId, List<Long> timeSlotIds, Long roomId, Long excludeEntryId) {
+        if (timeSlotIds == null || timeSlotIds.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, TimeSlot> slotMap = new HashMap<>();
+        for (TimeSlot ts : timeSlotRepository.findBySchoolIdOrderByDayOfWeekAscPeriodNoAsc(schoolId)) {
+            slotMap.put(ts.getId(), ts);
+        }
+
+        Lesson targetLesson = lessonRepository.findBySchoolIdAndId(schoolId, lessonId)
+                .orElseThrow(() -> new ResourceNotFoundException("Lesson", lessonId));
+        Teacher teacher = teacherRepository.findBySchoolIdAndId(schoolId, targetLesson.getTeacherId())
+                .orElseThrow(() -> new ResourceNotFoundException("Teacher", targetLesson.getTeacherId()));
+        Room targetRoom = roomId != null
+                ? roomRepository.findBySchoolIdAndId(schoolId, roomId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Room", roomId))
+                : null;
+
+        Set<Long> unavailableSlotIds = new HashSet<>();
+        for (TeacherAvailability ta : teacherAvailabilityRepository.findByIdTeacherId(teacher.getId())) {
+            if (ta.getKind() == AvailabilityKind.UNAVAILABLE && ta.getId() != null) {
+                unavailableSlotIds.add(ta.getId().getTimeSlotId());
+            }
+        }
+
+        List<TimetableEntry> versionEntries = timetableEntryRepository.findByVersionId(versionId).stream()
+                .filter(e -> excludeEntryId == null || !e.getId().equals(excludeEntryId))
+                .toList();
+
+        Map<Long, List<TimetableEntry>> entriesBySlot = new HashMap<>();
+        Set<Long> referencedLessonIds = new HashSet<>();
+        referencedLessonIds.add(targetLesson.getId());
+        for (TimetableEntry entry : versionEntries) {
+            entriesBySlot.computeIfAbsent(entry.getTimeSlotId(), k -> new ArrayList<>()).add(entry);
+            referencedLessonIds.add(entry.getLessonId());
+        }
+
+        Map<Long, Lesson> lessonById = new HashMap<>();
+        Set<Long> referencedSubjectIds = new HashSet<>();
+        for (Lesson l : lessonRepository.findAllById(referencedLessonIds)) {
+            lessonById.put(l.getId(), l);
+            referencedSubjectIds.add(l.getSubjectId());
+        }
+
+        Map<Long, List<Long>> classIdsByLesson = new HashMap<>();
+        Set<Long> referencedClassIds = new HashSet<>();
+        for (LessonClass lc : lessonClassRepository.findByIdLessonIdIn(referencedLessonIds)) {
+            classIdsByLesson.computeIfAbsent(lc.getId().getLessonId(), k -> new ArrayList<>()).add(lc.getId().getClassGroupId());
+            referencedClassIds.add(lc.getId().getClassGroupId());
+        }
+
+        Map<Long, Subject> subjectById = new HashMap<>();
+        for (Subject s : subjectRepository.findAllById(referencedSubjectIds)) {
+            subjectById.put(s.getId(), s);
+        }
+
+        Map<Long, ClassGroup> classById = new HashMap<>();
+        for (ClassGroup cg : classGroupRepository.findAllById(referencedClassIds)) {
+            classById.put(cg.getId(), cg);
+        }
+
+        List<Long> targetClassGroupIds = classIdsByLesson.getOrDefault(targetLesson.getId(), List.of());
+
+        List<SlotClashCheckItem> results = new ArrayList<>(timeSlotIds.size());
+        for (Long slotId : timeSlotIds) {
+            TimeSlot slot = slotMap.get(slotId);
+            if (slot == null) {
+                throw new ResourceNotFoundException("TimeSlot", slotId);
+            }
+            if (slot.getSlotType() != SlotType.TEACHING) {
+                results.add(new SlotClashCheckItem(slotId, true, "NON_TEACHING_SLOT",
+                        String.format("Cannot place lesson in day %d period %d: slot type is %s (only TEACHING slots are allowed)",
+                                slot.getDayOfWeek(), slot.getPeriodNo(), slot.getSlotType())));
+                continue;
+            }
+            if (unavailableSlotIds.contains(slotId)) {
+                results.add(new SlotClashCheckItem(slotId, true, "TEACHER_UNAVAILABLE",
+                        String.format("Teacher %s (%s) is marked UNAVAILABLE on day %d period %d",
+                                teacher.getFullName(), teacher.getShortCode() != null ? teacher.getShortCode() : "",
+                                slot.getDayOfWeek(), slot.getPeriodNo())));
+                continue;
+            }
+
+            List<TimetableEntry> slotEntries = entriesBySlot.getOrDefault(slotId, List.of());
+            SlotClashCheckItem item = null;
+
+            for (TimetableEntry entry : slotEntries) {
+                Lesson existing = lessonById.get(entry.getLessonId());
+                if (existing != null && existing.getTeacherId().equals(targetLesson.getTeacherId())) {
+                    Subject sub = subjectById.get(existing.getSubjectId());
+                    String subName = sub != null ? sub.getNameEn() : "Lesson " + existing.getId();
+                    item = new SlotClashCheckItem(slotId, true, "TEACHER_DOUBLE_BOOKING",
+                            String.format("Teacher clash: %s is already scheduled for '%s' on day %d period %d",
+                                    teacher.getFullName(), subName, slot.getDayOfWeek(), slot.getPeriodNo()));
+                    break;
+                }
+            }
+
+            if (item == null && targetRoom != null) {
+                for (TimetableEntry entry : slotEntries) {
+                    if (entry.getRoomId() != null && entry.getRoomId().equals(roomId)) {
+                        item = new SlotClashCheckItem(slotId, true, "ROOM_DOUBLE_BOOKING",
+                                String.format("Room clash: Room '%s' is already occupied on day %d period %d",
+                                        targetRoom.getName(), slot.getDayOfWeek(), slot.getPeriodNo()));
+                        break;
+                    }
+                }
+            }
+
+            if (item == null && !targetClassGroupIds.isEmpty()) {
+                for (TimetableEntry entry : slotEntries) {
+                    Lesson existing = lessonById.get(entry.getLessonId());
+                    if (existing == null) continue;
+                    List<Long> existingClassIds = classIdsByLesson.getOrDefault(existing.getId(), List.of());
+                    Set<Long> shared = new HashSet<>(targetClassGroupIds);
+                    shared.retainAll(existingClassIds);
+                    if (!shared.isEmpty()) {
+                        boolean sameGroup = targetLesson.getLessonGroupId() != null
+                                && existing.getLessonGroupId() != null
+                                && targetLesson.getLessonGroupId().equals(existing.getLessonGroupId());
+                        if (!sameGroup) {
+                            Long conflictClassId = shared.iterator().next();
+                            ClassGroup cg = classById.get(conflictClassId);
+                            String className = cg != null ? cg.getName() : "Class " + conflictClassId;
+                            Subject sub = subjectById.get(existing.getSubjectId());
+                            String subName = sub != null ? sub.getNameEn() : "Lesson " + existing.getId();
+                            item = new SlotClashCheckItem(slotId, true, "CLASS_DOUBLE_BOOKING",
+                                    String.format("Class clash: %s is already scheduled for '%s' on day %d period %d",
+                                            className, subName, slot.getDayOfWeek(), slot.getPeriodNo()));
+                            break;
+                        }
+                    }
+                }
+            }
+
+            results.add(item != null ? item : new SlotClashCheckItem(slotId, false, null, null));
+        }
+
+        return results;
     }
 }

@@ -318,10 +318,12 @@ class SriLankanCurriculumSolverIntegrationTest {
         // Two pinned entries forced into the exact same slot AND same small room (and capacity exceeded!)
         LessonOccurrence occ1 = LessonOccurrence.builder()
                 .id(1L).lessonId(101L).teacher(t1).subject(math).classGroupIds(Set.of(1L))
-                .requiredCapacity(40).pinned(true).timeSlot(slot).room(smallRoom).build();
+                .requiredCapacity(40).eligibleTimeSlots(List.of(slot)).eligibleRooms(List.of(smallRoom))
+                .pinned(true).timeSlot(slot).room(smallRoom).build();
         LessonOccurrence occ2 = LessonOccurrence.builder()
                 .id(2L).lessonId(102L).teacher(t1).subject(phy).classGroupIds(Set.of(1L))
-                .requiredCapacity(40).pinned(true).timeSlot(slot).room(smallRoom).build();
+                .requiredCapacity(40).eligibleTimeSlots(List.of(slot)).eligibleRooms(List.of(smallRoom))
+                .pinned(true).timeSlot(slot).room(smallRoom).build();
 
         TimetableSolution problem = TimetableSolution.builder()
                 .teachers(List.of(t1))
