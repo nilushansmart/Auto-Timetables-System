@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/common/Table';
@@ -14,6 +15,7 @@ import { Plus, DoorOpen, Edit, Trash2 } from 'lucide-react';
 import masterService from '../../services/masterService';
 
 export const RoomListPage = () => {
+  const { t } = useTranslation();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -88,11 +90,11 @@ export const RoomListPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Rooms & Laboratories"
-        subtitle="Manage physical learning spaces, specialized science/computer labs, and room capacities."
+        title={t('master.roomsTitle')}
+        subtitle={t('master.roomsSubtitle')}
       >
         <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
-          Add Room
+          {t('master.addRoom')}
         </Button>
       </PageHeader>
 

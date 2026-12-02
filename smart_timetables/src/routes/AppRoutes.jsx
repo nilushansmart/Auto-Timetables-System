@@ -15,12 +15,14 @@ import LessonListPage from '../pages/lessons/LessonListPage';
 import AcademicYearsPage from '../pages/academic/AcademicYearsPage';
 import GenerateTimetablePage from '../pages/generate/GenerateTimetablePage';
 import VersionsPage from '../pages/versions/VersionsPage';
+import PublicSharePage from '../pages/share/PublicSharePage';
 
 export const AppRoutes = () => {
   return (
     <Routes>
       {/* Public Routes */}
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/share/:token" element={<PublicSharePage />} />
 
       {/* Protected Routes */}
       <Route

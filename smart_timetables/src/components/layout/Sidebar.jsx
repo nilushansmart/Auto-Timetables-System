@@ -1,5 +1,5 @@
-import React from 'react';
 import { NavLink } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
 import {
   CalendarDays,
@@ -18,70 +18,71 @@ import {
 
 export const Sidebar = ({ isOpen, onClose }) => {
   const { hasRole } = useAuth();
+  const { t } = useTranslation();
 
   const navItems = [
     {
-      label: 'Timetable Viewer',
+      label: t('nav.timetable'),
       to: '/timetable',
       icon: CalendarDays,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {
-      label: 'Generate Timetable',
+      label: t('nav.generate'),
       to: '/generate',
       icon: Sparkles,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
     },
     {
-      label: 'Versions',
+      label: t('nav.versions'),
       to: '/versions',
       icon: GitBranch,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {
-      label: 'Dashboard',
+      label: t('nav.dashboard'),
       to: '/dashboard',
       icon: LayoutGrid,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {
-      label: 'Time Grid Setup',
+      label: t('nav.timeGrid'),
       to: '/time-grid',
       icon: Clock,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
     },
     {
-      label: 'Teachers',
+      label: t('nav.teachers'),
       to: '/teachers',
       icon: Users,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {
-      label: 'Classes',
+      label: t('nav.classes'),
       to: '/classes',
       icon: GraduationCap,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {
-      label: 'Subjects',
+      label: t('nav.subjects'),
       to: '/subjects',
       icon: BookOpen,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {
-      label: 'Rooms & Labs',
+      label: t('nav.rooms'),
       to: '/rooms',
       icon: DoorOpen,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
     },
     {
-      label: 'Lessons & Groups',
+      label: t('nav.lessons'),
       to: '/lessons',
       icon: Layers,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
     },
     {
-      label: 'Academic Years',
+      label: t('nav.academicYears'),
       to: '/academic-years',
       icon: Calendar,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
@@ -92,22 +93,20 @@ export const Sidebar = ({ isOpen, onClose }) => {
 
   return (
     <>
-      {/* Mobile Backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="no-print fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
           onClick={onClose}
         />
       )}
 
-      {/* Sidebar Panel */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-200 bg-white transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-200 bg-white transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="flex h-16 items-center justify-between px-6 border-b border-slate-200 lg:hidden">
-          <span className="font-bold text-slate-900 text-sm">Navigation</span>
+          <span className="font-bold text-slate-900 text-sm">{t('app.navigation')}</span>
           <button
             type="button"
             onClick={onClose}
@@ -119,7 +118,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
 
         <div className="px-4 py-5">
           <div className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Main Menu
+            {t('nav.mainMenu')}
           </div>
           <nav className="space-y-1">
             {filteredNavItems.map((item) => {
@@ -130,7 +129,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
                   to={item.to}
                   onClick={() => onClose()}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                    `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all sinhala-tamil-safe ${
                       isActive
                         ? 'bg-indigo-50 text-indigo-700 shadow-xs shadow-indigo-100'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -138,7 +137,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
                   }
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </NavLink>
               );
             })}
@@ -146,8 +145,8 @@ export const Sidebar = ({ isOpen, onClose }) => {
         </div>
 
         <div className="absolute bottom-4 left-4 right-4 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500">
-          <div className="font-bold text-slate-700 mb-0.5">Sri Lanka School Edition</div>
-          <div>Multi-School Timetable MVP v1.0</div>
+          <div className="font-bold text-slate-700 mb-0.5">{t('app.edition')}</div>
+          <div>{t('app.mvpVersion')}</div>
         </div>
       </aside>
     </>

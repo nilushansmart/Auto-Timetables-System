@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/common/Table';
@@ -14,6 +15,7 @@ import masterService from '../../services/masterService';
 import academicService from '../../services/academicService';
 
 export const ClassListPage = () => {
+  const { t } = useTranslation();
   const [classes, setClasses] = useState([]);
   const [grades, setGrades] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -80,11 +82,11 @@ export const ClassListPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Class Groups"
-        subtitle="Manage student class divisions (e.g. 6-A, 11-B, 12-Bio) with medium and assigned class teacher."
+        title={t('master.classesTitle')}
+        subtitle={t('master.classesSubtitle')}
       >
         <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
-          Add Class Group
+          {t('master.addClass')}
         </Button>
       </PageHeader>
 

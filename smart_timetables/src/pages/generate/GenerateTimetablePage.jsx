@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { motion } from 'motion/react';
 import {
   Sparkles,
@@ -42,6 +43,7 @@ const STATUS_BADGE = {
 };
 
 export const GenerateTimetablePage = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
@@ -318,8 +320,8 @@ export const GenerateTimetablePage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Generate Timetable"
-        subtitle="Verify school curriculum data feasibility, launch asynchronous Timefold generation, and track live optimization progress."
+        title={t('generate.title')}
+        subtitle={t('generate.subtitle')}
       >
         <Button
           variant="outline"
@@ -328,7 +330,7 @@ export const GenerateTimetablePage = () => {
           onClick={() => runPreSolveCheck(selectedTermId)}
           disabled={!selectedTermId || checkLoading}
         >
-          Re-run Data Check
+          {t('generate.recheckBtn')}
         </Button>
       </PageHeader>
 
@@ -359,7 +361,7 @@ export const GenerateTimetablePage = () => {
             className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs"
           >
             <h2 id="solver-config-heading" className="text-base font-bold text-slate-900 mb-4">
-              Generation Settings
+              {t('generate.settingsHeading')}
             </h2>
 
             <form onSubmit={handleStartGenerate} className="space-y-5" noValidate>
@@ -368,7 +370,7 @@ export const GenerateTimetablePage = () => {
                   <Select
                     id="solver-term-select"
                     name="termId"
-                    label="School Term"
+                    label={t('generate.schoolTerm')}
                     required
                     value={selectedTermId}
                     onChange={(e) => setSelectedTermId(e.target.value)}
@@ -383,7 +385,7 @@ export const GenerateTimetablePage = () => {
                 <div>
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium text-slate-700">
-                      Solver Time Limit
+                      {t('generate.timeLimit')}
                     </legend>
                     <div className="flex flex-wrap gap-2">
                       {TIME_LIMIT_PRESETS.map((preset) => (
@@ -487,7 +489,7 @@ export const GenerateTimetablePage = () => {
                     (preSolveReport && !preSolveReport.valid)
                   }
                 >
-                  {isJobRunning ? 'Solver Currently Running' : 'Start Generation'}
+                  {isJobRunning ? t('generate.runningBtn') : t('generate.startBtn')}
                 </Button>
               </div>
             </form>

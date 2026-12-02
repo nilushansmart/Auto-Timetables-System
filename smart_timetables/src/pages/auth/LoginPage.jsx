@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
+import LanguageSwitcher from '../../components/common/LanguageSwitcher';
 import { CalendarDays, ShieldCheck, Sparkles, School } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -14,6 +16,7 @@ export const LoginPage = () => {
   const [error, setError] = useState('');
 
   const { login } = useAuth();
+  const { t } = useTranslation();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -27,10 +30,10 @@ export const LoginPage = () => {
 
     try {
       const user = await login(email, password);
-      toast.success(`Welcome back, ${user.fullName}!`);
+      toast.success(t('auth.welcomeBack', { name: user.fullName }));
       navigate(from, { replace: true });
     } catch (err) {
-      const msg = err.response?.data?.message || 'Invalid email or password';
+      const msg = err.response?.data?.message || t('auth.invalidCredentials');
       setError(msg);
       toast.error(msg);
     } finally {
@@ -46,7 +49,10 @@ export const LoginPage = () => {
 
   return (
     <div className="min-h-screen bg-linear-to-br from-indigo-900 via-slate-900 to-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 text-slate-100 relative overflow-hidden">
-      {/* Decorative ambient gradients */}
+      <div className="absolute top-4 right-4 z-20">
+        <LanguageSwitcher dark />
+      </div>
+
       <div className="absolute top-0 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 -right-40 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
 
@@ -61,11 +67,11 @@ export const LoginPage = () => {
             <CalendarDays className="w-8 h-8" />
           </div>
         </div>
-        <h2 className="text-center text-3xl font-black tracking-tight text-white">
-          Smart Timetables
-        </h2>
+        <h1 className="text-center text-3xl font-black tracking-tight text-white">
+          {t('app.name')}
+        </h1>
         <p className="mt-2 text-center text-sm text-slate-400">
-          Multi-School Timetable Management System
+          {t('app.subtitle')}
         </p>
       </motion.div>
 
@@ -85,7 +91,7 @@ export const LoginPage = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
-              label="Email Address"
+              label={t('auth.email')}
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -95,7 +101,7 @@ export const LoginPage = () => {
             />
 
             <Input
-              label="Password"
+              label={t('auth.password')}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -110,13 +116,13 @@ export const LoginPage = () => {
               className="w-full mt-2"
               isLoading={isLoading}
             >
-              Sign In to Dashboard
+              {t('auth.signIn')}
             </Button>
           </form>
 
           <div className="mt-6 pt-6 border-t border-slate-100">
             <div className="text-xs text-slate-500 mb-3 text-center font-medium">
-              Quick Demonstration Access
+              {t('auth.demoAccess')}
             </div>
             <button
               type="button"
@@ -124,14 +130,14 @@ export const LoginPage = () => {
               className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 text-xs font-bold transition-all cursor-pointer"
             >
               <Sparkles className="w-4 h-4 text-indigo-600" />
-              Use Demo Admin Account (admin@demoschool.lk)
+              {t('auth.fillAdmin')} (admin@demoschool.lk)
             </button>
           </div>
         </div>
 
         <div className="mt-6 text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">
           <School className="w-3.5 h-3.5" />
-          <span>Tenant row-level security enabled & enforced by PostgreSQL</span>
+          <span>{t('app.edition')}</span>
         </div>
       </motion.div>
     </div>

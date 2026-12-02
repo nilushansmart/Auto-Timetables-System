@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/common/Table';
@@ -12,6 +13,7 @@ import { Plus, Calendar, CheckCircle2 } from 'lucide-react';
 import academicService from '../../services/academicService';
 
 export const AcademicYearsPage = () => {
+  const { t } = useTranslation();
   const [academicYears, setAcademicYears] = useState([]);
   const [terms, setTerms] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -101,7 +103,7 @@ export const AcademicYearsPage = () => {
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Academic Years & School Terms"
+        title={t('master.academicTitle')}
         subtitle="Manage calendar school years and term date intervals."
       >
         <div className="flex items-center gap-2">

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/common/Table';
@@ -15,6 +16,7 @@ import { Plus, Users, Search, Edit, Trash2, CalendarCheck, BookOpen } from 'luci
 import teacherService from '../../services/teacherService';
 
 export const TeacherListPage = () => {
+  const { t } = useTranslation();
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -89,11 +91,11 @@ export const TeacherListPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Teacher Directory"
-        subtitle="Manage academic staff, workload limits, subject specializations, and time slot availability."
+        title={t('master.teachersTitle')}
+        subtitle={t('master.teachersSubtitle')}
       >
         <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
-          Add Teacher
+          {t('master.addTeacher')}
         </Button>
       </PageHeader>
 

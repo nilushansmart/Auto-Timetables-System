@@ -369,6 +369,8 @@ public class TimetableServiceImpl implements TimetableService {
 
         String subjectCode = null;
         String subjectName = null;
+        String subjectNameSi = null;
+        String subjectNameTa = null;
         String teacherName = null;
         String teacherShort = null;
         List<String> classNames = List.of();
@@ -378,6 +380,8 @@ public class TimetableServiceImpl implements TimetableService {
             if (sub != null) {
                 subjectCode = sub.getCode();
                 subjectName = sub.getNameEn();
+                subjectNameSi = sub.getNameSi();
+                subjectNameTa = sub.getNameTa();
             }
             Teacher t = teacherRepository.findById(l.getTeacherId()).orElse(null);
             if (t != null) {
@@ -400,6 +404,8 @@ public class TimetableServiceImpl implements TimetableService {
                 e.getIsPinned(),
                 subjectCode,
                 subjectName,
+                subjectNameSi,
+                subjectNameTa,
                 teacherName,
                 teacherShort,
                 r != null ? r.getName() : null,

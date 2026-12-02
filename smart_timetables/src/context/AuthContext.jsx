@@ -1,6 +1,8 @@
-import React, { createContext, useState, useEffect, useMemo } from 'react';
+import { createContext, useState, useEffect, useMemo, useCallback } from 'react';
 import apiClient from '../api/client';
+import { getSavedUserLanguage, setLanguageForUser } from '../i18n';
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
@@ -9,23 +11,13 @@ export const AuthProvider = ({ children }) => {
     return savedUser ? JSON.parse(savedUser) : null;
   });
   const [token, setToken] = useState(() => localStorage.getItem('token') || null);
-  const [loading, setLoading] = useState(true);
+  const loading = false;
 
   useEffect(() => {
-    // Validate stored state on initial load
-    const storedToken = localStorage.getItem('token');
-    const storedUser = localStorage.getItem('user');
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch {
-        localStorage.removeItem('user');
-        setUser(null);
-      }
+    if (user) {
+      setLanguageForUser(getSavedUserLanguage(user), user);
     }
-    setLoading(false);
-  }, []);
+  }, [user]);
 
   const login = async (email, password) => {
     const response = await apiClient.post('/auth/login', { email, password });
@@ -34,6 +26,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('user', JSON.stringify(userData));
     setToken(jwtToken);
     setUser(userData);
+    setLanguageForUser(getSavedUserLanguage(userData), userData);
     return userData;
   };
 
@@ -44,17 +37,17 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
-  const hasRole = (roles) => {
+  const hasRole = useCallback((roles) => {
     if (!user || !user.role) return false;
     if (Array.isArray(roles)) {
       return roles.includes(user.role);
     }
     return user.role === roles;
-  };
+  }, [user]);
 
-  const isSchoolAdmin = () => user?.role === 'SCHOOL_ADMIN';
-  const isCoordinator = () => user?.role === 'COORDINATOR';
-  const isTeacher = () => user?.role === 'TEACHER';
+  const isSchoolAdmin = useCallback(() => user?.role === 'SCHOOL_ADMIN', [user]);
+  const isCoordinator = useCallback(() => user?.role === 'COORDINATOR', [user]);
+  const isTeacher = useCallback(() => user?.role === 'TEACHER', [user]);
 
   const value = useMemo(
     () => ({
@@ -69,7 +62,7 @@ export const AuthProvider = ({ children }) => {
       isCoordinator,
       isTeacher,
     }),
-    [user, token, loading]
+    [user, token, loading, hasRole, isSchoolAdmin, isCoordinator, isTeacher]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

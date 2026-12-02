@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/common/Table';
@@ -14,6 +15,7 @@ import lessonService from '../../services/lessonService';
 import academicService from '../../services/academicService';
 
 export const LessonListPage = () => {
+  const { t } = useTranslation();
   const [lessons, setLessons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeYear, setActiveYear] = useState(null);
@@ -73,15 +75,15 @@ export const LessonListPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Lessons & Workload Allocations"
-        subtitle="Configure lesson requirements: assigned teacher, class allocations, periods per week, block sizes, and parallel groups."
+        title={t('master.lessonsTitle')}
+        subtitle={t('master.lessonsSubtitle')}
       >
         <div className="flex items-center gap-2">
           <Button variant="outline" icon={Network} onClick={() => setGroupModalOpen(true)}>
-            Parallel Groups
+            {t('master.parallelGroups')}
           </Button>
           <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
-            Add Lesson
+            {t('master.addLesson')}
           </Button>
         </div>
       </PageHeader>

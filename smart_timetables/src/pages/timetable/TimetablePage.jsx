@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Select from '../../components/common/Select';
@@ -10,6 +11,8 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ErrorAlert from '../../components/feedback/ErrorAlert';
 import ClashAlertModal from '../../components/timetable/ClashAlertModal';
 import MoveEntryModal from '../../components/timetable/MoveEntryModal';
+import ExportTimetableModal from '../../components/timetable/ExportTimetableModal';
+import ShareLinkModal from '../../components/timetable/ShareLinkModal';
 import UnmetConstraintsPanel from '../../components/timetable/UnmetConstraintsPanel';
 import ClassTimetableView from './ClassTimetableView';
 import TeacherTimetableView from './TeacherTimetableView';
@@ -17,6 +20,7 @@ import RoomTimetableView from './RoomTimetableView';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { getErrorMessage } from '../../api/client';
+import { getLocalizedSubjectName } from '../../i18n';
 import {
   CalendarDays,
   Users,
@@ -28,6 +32,8 @@ import {
   Lock,
   CheckCircle,
   GitBranch,
+  Printer,
+  Share2,
 } from 'lucide-react';
 import timetableService, { buildLessonLookup } from '../../services/timetableService';
 import timeSlotService from '../../services/timeSlotService';
@@ -42,6 +48,7 @@ const STATUS_BADGE = {
 };
 
 export const TimetablePage = () => {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isTeacher } = useAuth();
@@ -51,6 +58,10 @@ export const TimetablePage = () => {
   const [activeTab, setActiveTab] = useState('class');
   const [versions, setVersions] = useState([]);
   const [selectedVersionId, setSelectedVersionId] = useState('');
+  const [selectedClassId, setSelectedClassId] = useState('');
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [selectedRoomId, setSelectedRoomId] = useState('');
+
   const [timeSlots, setTimeSlots] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [lessonLookup, setLessonLookup] = useState(() => new Map());
@@ -58,12 +69,14 @@ export const TimetablePage = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
-  // Clash & Move modals
+  // Modals
   const [clashModalOpen, setClashModalOpen] = useState(false);
   const [clashMessage, setClashMessage] = useState('');
   const [moveModalOpen, setMoveModalOpen] = useState(false);
   const [movingEntry, setMovingEntry] = useState(null);
   const [isMoving, setIsMoving] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   // Drag-and-drop live conflict state
   const [draggingEntry, setDraggingEntry] = useState(null);
@@ -80,52 +93,54 @@ export const TimetablePage = () => {
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
-  // Entries refresh trigger
   const [refreshKey, setRefreshKey] = useState(0);
-
   const initialUrlVersionRef = useRef(searchParams.get('versionId'));
 
-  const initialLoad = useCallback(async (withSpinner = true) => {
-    if (withSpinner) {
-      setLoading(true);
-    }
-    setLoadError('');
-    try {
-      const [vData, slotData, roomData, lessonData] = await Promise.all([
-        timetableService.getVersions(),
-        timeSlotService.getTimeSlots(),
-        masterService.getRooms({ size: 100 }),
-        lessonService.getLessons(null, { size: 250 }),
-      ]);
-
-      const versionList = Array.isArray(vData) ? vData : vData.content || [];
-      versionList.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-      setVersions(versionList);
-
-      const urlVersionId = initialUrlVersionRef.current;
-      const matched =
-        urlVersionId && versionList.find((v) => String(v.id) === String(urlVersionId));
-
-      if (matched) {
-        setSelectedVersionId(String(matched.id));
-      } else if (versionList.length > 0) {
-        const publishedFirst = versionList.find((v) => v.status === 'PUBLISHED') || versionList[0];
-        setSelectedVersionId(String(publishedFirst.id));
+  const initialLoad = useCallback(
+    async (withSpinner = true) => {
+      if (withSpinner) {
+        setLoading(true);
       }
+      setLoadError('');
+      try {
+        const [vData, slotData, roomData, lessonData] = await Promise.all([
+          timetableService.getVersions(),
+          timeSlotService.getTimeSlots(),
+          masterService.getRooms({ size: 100 }),
+          lessonService.getLessons(null, { size: 250 }),
+        ]);
 
-      setTimeSlots(slotData.content || []);
-      setRooms(roomData.content || []);
-      setLessonLookup(buildLessonLookup(lessonData?.content || []));
+        const versionList = Array.isArray(vData) ? vData : vData.content || [];
+        versionList.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        setVersions(versionList);
 
-      if (isTeacher()) {
-        setActiveTab('teacher');
+        const urlVersionId = initialUrlVersionRef.current;
+        const matched =
+          urlVersionId && versionList.find((v) => String(v.id) === String(urlVersionId));
+
+        if (matched) {
+          setSelectedVersionId(String(matched.id));
+        } else if (versionList.length > 0) {
+          const publishedFirst =
+            versionList.find((v) => v.status === 'PUBLISHED') || versionList[0];
+          setSelectedVersionId(String(publishedFirst.id));
+        }
+
+        setTimeSlots(slotData.content || []);
+        setRooms(roomData.content || []);
+        setLessonLookup(buildLessonLookup(lessonData?.content || []));
+
+        if (isTeacher()) {
+          setActiveTab('teacher');
+        }
+      } catch (err) {
+        setLoadError(getErrorMessage(err, 'Failed to initialize timetable viewer'));
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setLoadError(getErrorMessage(err, 'Failed to initialize timetable viewer'));
-    } finally {
-      setLoading(false);
-    }
-  }, [isTeacher]);
+    },
+    [isTeacher]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -139,11 +154,8 @@ export const TimetablePage = () => {
     };
   }, [initialLoad]);
 
-  // Track pinned count across active version entries
   useEffect(() => {
-    if (!selectedVersionId) {
-      return;
-    }
+    if (!selectedVersionId) return undefined;
     let cancelled = false;
     timetableService
       .getAllEntries(Number(selectedVersionId), lessonLookup)
@@ -152,7 +164,7 @@ export const TimetablePage = () => {
           setPinnedCount(all.filter((e) => e.isPinned).length);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -167,7 +179,6 @@ export const TimetablePage = () => {
     }
   };
 
-  // Start drag -> fetch live backend clash highlights for all TEACHING slots
   const handleDragStartEntry = useCallback(
     async (entry, overrideRoomId = null) => {
       if (!selectedVersionId || !canEdit) return;
@@ -181,7 +192,7 @@ export const TimetablePage = () => {
       try {
         const results = await timetableService.checkClashes(Number(selectedVersionId), {
           lessonId: entry.lesson.id,
-          roomId: overrideRoomId !== null ? overrideRoomId : (entry.room?.id ?? null),
+          roomId: overrideRoomId !== null ? overrideRoomId : entry.room?.id ?? null,
           excludeEntryId: entry.id,
           timeSlotIds: teachingSlotIds,
         });
@@ -191,7 +202,7 @@ export const TimetablePage = () => {
         }
         setDragConflictsBySlotId(map);
       } catch {
-        // Silent fallback: drop still validates via backend 409
+        // Fallback: drop validates via backend 409
       }
     },
     [selectedVersionId, canEdit, timeSlots]
@@ -202,7 +213,6 @@ export const TimetablePage = () => {
     setDragConflictsBySlotId({});
   }, []);
 
-  // Move handler used by Drag-and-Drop and MoveEntryModal
   const handleMoveEntry = async (entry, targetSlotId, targetRoomId = null) => {
     if (!selectedVersionId) return;
     handleDragEndEntry();
@@ -218,7 +228,7 @@ export const TimetablePage = () => {
     const afterPayload = {
       lessonId: entry.lesson.id,
       timeSlotId: targetSlotId,
-      roomId: targetRoomId !== null ? targetRoomId : (entry.room?.id ?? null),
+      roomId: targetRoomId !== null ? targetRoomId : entry.room?.id ?? null,
       isPinned: Boolean(entry.isPinned),
     };
 
@@ -241,7 +251,7 @@ export const TimetablePage = () => {
         },
       ]);
       setRedoStack([]);
-      toast.success('Lesson moved successfully');
+      toast.success(t('timetable.moveSuccess'));
       setMoveModalOpen(false);
       setRefreshKey((k) => k + 1);
     } catch (err) {
@@ -260,7 +270,6 @@ export const TimetablePage = () => {
     }
   };
 
-  // Pin / Unpin toggle
   const handleTogglePin = async (entry) => {
     if (!selectedVersionId || !canEdit) return;
 
@@ -294,7 +303,9 @@ export const TimetablePage = () => {
         },
       ]);
       setRedoStack([]);
-      toast.success(afterPayload.isPinned ? 'Lesson pinned in place' : 'Lesson unpinned');
+      toast.success(
+        afterPayload.isPinned ? t('timetable.pinLesson') : t('timetable.unpinLesson')
+      );
       setRefreshKey((k) => k + 1);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to toggle pin state'));
@@ -322,14 +333,13 @@ export const TimetablePage = () => {
         },
       ]);
       setRedoStack([]);
-      toast.success('Lesson placement removed');
+      toast.success(t('timetable.removeEntry'));
       setRefreshKey((k) => k + 1);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to remove placement');
     }
   };
 
-  // Undo & Redo handlers
   const handleUndo = useCallback(async () => {
     if (historyBusy || undoStack.length === 0) return;
     const action = undoStack[undoStack.length - 1];
@@ -356,7 +366,7 @@ export const TimetablePage = () => {
       toast.info(`Undid: ${action.label}`);
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not undo change (slot may now conflict)'));
+      toast.error(getErrorMessage(err, 'Could not undo change'));
     } finally {
       setHistoryBusy(false);
     }
@@ -388,7 +398,6 @@ export const TimetablePage = () => {
     }
   }, [historyBusy, redoStack, lessonLookup, toast]);
 
-  // Keyboard shortcuts Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
   useEffect(() => {
     if (!canEdit) return undefined;
     const onKeyDown = (e) => {
@@ -428,7 +437,7 @@ export const TimetablePage = () => {
     try {
       const job = await solverService.submitJob(activeVersion.termId, 30);
       setResolveConfirmOpen(false);
-      toast.success(`Re-solving Term #${activeVersion.termId} around ${pinnedCount} pinned entries`);
+      toast.success(`Re-solving Term #${activeVersion.termId}`);
       navigate(`/generate?termId=${activeVersion.termId}&jobId=${job.id}`);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to launch re-solve job'));
@@ -463,8 +472,9 @@ export const TimetablePage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Interactive Timetable Viewer"
-        subtitle="Review weekly schedules by Class, Teacher, or Room, pin lessons, and inspect drag-and-drop conflict highlights."
+        title={t('timetable.title')}
+        subtitle={t('timetable.subtitle')}
+        className="no-print"
       >
         <div className="flex items-center gap-2.5 flex-wrap">
           {versions.length > 0 && (
@@ -482,6 +492,29 @@ export const TimetablePage = () => {
             </div>
           )}
 
+          {activeVersion && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={Printer}
+                onClick={() => setExportModalOpen(true)}
+              >
+                {t('timetable.printExport')}
+              </Button>
+              {canEdit && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Share2}
+                  onClick={() => setShareModalOpen(true)}
+                >
+                  {t('timetable.shareLink')}
+                </Button>
+              )}
+            </>
+          )}
+
           {canEdit && (
             <>
               <Button
@@ -492,7 +525,7 @@ export const TimetablePage = () => {
                 disabled={undoStack.length === 0 || historyBusy}
                 title="Undo last edit (Ctrl+Z)"
               >
-                Undo ({undoStack.length})
+                {t('timetable.undo', { count: undoStack.length })}
               </Button>
               <Button
                 variant="outline"
@@ -502,7 +535,7 @@ export const TimetablePage = () => {
                 disabled={redoStack.length === 0 || historyBusy}
                 title="Redo edit (Ctrl+Shift+Z)"
               >
-                Redo ({redoStack.length})
+                {t('timetable.redo', { count: redoStack.length })}
               </Button>
             </>
           )}
@@ -514,15 +547,34 @@ export const TimetablePage = () => {
               icon={Sparkles}
               onClick={() => setResolveConfirmOpen(true)}
             >
-              Re-solve around pinned lessons
+              {t('timetable.resolveAroundPinned')}
             </Button>
           )}
         </div>
       </PageHeader>
 
+      {/* Print-only header visible in print layout */}
+      {activeVersion && (
+        <div className="hidden print-only-header pb-3 mb-4 border-b border-slate-300">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-lg font-black text-slate-900">
+                {t('app.schoolName')} — {activeVersion.name}
+              </h1>
+              <p className="text-xs text-slate-600">
+                {t(`timetable.${activeTab}Tab`)} ({activeVersion.status})
+              </p>
+            </div>
+            <div className="text-xs text-slate-500">
+              {new Date().toLocaleDateString()}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Active Version Summary Bar */}
       {activeVersion && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <span className="font-bold text-slate-900 text-sm">{activeVersion.name}</span>
             <Badge variant={STATUS_BADGE[activeVersion.status] || 'slate'} size="sm">
@@ -530,15 +582,16 @@ export const TimetablePage = () => {
             </Badge>
             {activeVersion.hardScore != null && (
               <span
-                className={`font-mono font-semibold ${activeVersion.hardScore < 0 ? 'text-rose-700' : 'text-emerald-700'
-                  }`}
+                className={`font-mono font-semibold ${
+                  activeVersion.hardScore < 0 ? 'text-rose-700' : 'text-emerald-700'
+                }`}
               >
                 {activeVersion.hardScore} hard / {activeVersion.softScore ?? 0} soft
               </span>
             )}
             <Badge variant={pinnedCount > 0 ? 'amber' : 'slate'} size="sm">
               <Lock className="w-3 h-3 mr-1" aria-hidden="true" />
-              {pinnedCount} pinned
+              {t('timetable.pinnedCount', { count: pinnedCount })}
             </Badge>
           </div>
 
@@ -550,12 +603,12 @@ export const TimetablePage = () => {
                 icon={CheckCircle}
                 onClick={() => setPublishConfirmOpen(true)}
               >
-                Publish
+                {t('timetable.publish')}
               </Button>
             )}
             <Link to="/versions">
               <Button variant="ghost" size="sm" icon={GitBranch}>
-                All Versions
+                {t('timetable.allVersions')}
               </Button>
             </Link>
           </div>
@@ -566,50 +619,52 @@ export const TimetablePage = () => {
         <ErrorAlert
           title="Could not load timetable viewer"
           message={loadError}
-          onRetry={initialLoad}
+          onRetry={() => initialLoad(true)}
         />
       )}
 
-      {/* Unmet hard constraint report when hardScore < 0 */}
       {activeVersion && <UnmetConstraintsPanel version={activeVersion} />}
 
       {/* View Perspective Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200">
+      <div className="no-print flex flex-wrap items-center justify-between gap-4 border-b border-slate-200">
         <div className="flex items-center gap-1 sm:gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('class')}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'class'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+              activeTab === 'class'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
           >
             <GraduationCap className="w-4 h-4" />
-            <span>Class Timetable</span>
+            <span>{t('timetable.classTab')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('teacher')}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'teacher'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+              activeTab === 'teacher'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
           >
             <Users className="w-4 h-4" />
-            <span>Teacher Schedule</span>
+            <span>{t('timetable.teacherTab')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('room')}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${activeTab === 'room'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 transition-all cursor-pointer ${
+              activeTab === 'room'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
           >
             <DoorOpen className="w-4 h-4" />
-            <span>Room Utilization</span>
+            <span>{t('timetable.roomTab')}</span>
           </button>
         </div>
 
@@ -618,10 +673,12 @@ export const TimetablePage = () => {
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span>
               {draggingEntry
-                ? `Highlighting valid (green) and clashing (red) slots for ${draggingEntry.lesson?.subject?.code}`
+                ? t('timetable.highlightingHint', {
+                    subject: getLocalizedSubjectName(draggingEntry, i18n.language),
+                  })
                 : canEdit
-                  ? 'Drag cards to see live conflict checks, or lock lessons to pin them'
-                  : 'Read-only schedule view'}
+                ? t('timetable.dragHint')
+                : t('timetable.readOnlyHint')}
             </span>
           </div>
         )}
@@ -634,9 +691,9 @@ export const TimetablePage = () => {
       ) : versions.length === 0 ? (
         <EmptyState
           icon={CalendarDays}
-          title="No Timetable Versions Created"
-          description="Generate a timetable automatically or create a draft version for a school term."
-          actionLabel={canEdit ? 'Generate Timetable' : undefined}
+          title={t('timetable.noVersionsTitle')}
+          description={t('timetable.noVersionsDesc')}
+          actionLabel={canEdit ? t('dashboard.generateBtn') : undefined}
           onAction={canEdit ? () => navigate('/generate') : undefined}
         />
       ) : (
@@ -655,6 +712,7 @@ export const TimetablePage = () => {
               onDragEndEntry={handleDragEndEntry}
               draggingEntry={draggingEntry}
               dragConflictsBySlotId={dragConflictsBySlotId}
+              onSelectedClassChange={setSelectedClassId}
             />
           )}
 
@@ -672,6 +730,7 @@ export const TimetablePage = () => {
               onDragEndEntry={handleDragEndEntry}
               draggingEntry={draggingEntry}
               dragConflictsBySlotId={dragConflictsBySlotId}
+              onSelectedTeacherChange={setSelectedTeacherId}
             />
           )}
 
@@ -690,19 +749,18 @@ export const TimetablePage = () => {
               onDragEndEntry={handleDragEndEntry}
               draggingEntry={draggingEntry}
               dragConflictsBySlotId={dragConflictsBySlotId}
+              onSelectedRoomChange={setSelectedRoomId}
             />
           )}
         </div>
       )}
 
-      {/* Conflict Modal on 409 */}
       <ClashAlertModal
         isOpen={clashModalOpen}
         onClose={() => setClashModalOpen(false)}
         clashMessage={clashMessage}
       />
 
-      {/* Alternative Accessible / Mobile Move Modal */}
       <MoveEntryModal
         key={movingEntry?.id || 'none'}
         isOpen={moveModalOpen}
@@ -716,13 +774,30 @@ export const TimetablePage = () => {
         isLoading={isMoving}
       />
 
+      <ExportTimetableModal
+        key={`${activeTab}-${selectedClassId}-${selectedTeacherId}-${selectedRoomId}-${i18n.language}-${exportModalOpen}`}
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        versionId={selectedVersionId}
+        activeTab={activeTab}
+        selectedClassId={selectedClassId}
+        selectedTeacherId={selectedTeacherId}
+        selectedRoomId={selectedRoomId}
+      />
+
+      <ShareLinkModal
+        isOpen={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        version={activeVersion}
+      />
+
       <ConfirmDialog
         isOpen={resolveConfirmOpen}
         onClose={() => setResolveConfirmOpen(false)}
         onConfirm={handleResolveAroundPinned}
-        title="Re-solve Around Pinned Lessons?"
-        message={`This starts a new asynchronous solver job for this term (30s limit) while keeping all ${pinnedCount} pinned entries locked in their current slots and rooms.`}
-        confirmText="Start Re-solve"
+        title={t('timetable.resolveConfirmTitle')}
+        message={t('timetable.resolveConfirmMsg', { count: pinnedCount })}
+        confirmText={t('timetable.resolveConfirmBtn')}
         confirmVariant="primary"
         isLoading={resolving}
       />
@@ -731,9 +806,9 @@ export const TimetablePage = () => {
         isOpen={publishConfirmOpen}
         onClose={() => setPublishConfirmOpen(false)}
         onConfirm={handlePublishActiveVersion}
-        title="Publish Timetable Version?"
-        message={`Publishing "${activeVersion?.name}" sets it as the official timetable for this term and archives any previously published version for the same term.`}
-        confirmText="Publish"
+        title={t('timetable.publishConfirmTitle')}
+        message={t('timetable.publishConfirmMsg', { name: activeVersion?.name })}
+        confirmText={t('timetable.publish')}
         confirmVariant="emerald"
         isLoading={publishing}
       />

@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Spinner from '../../components/common/Spinner';
+import ExcelImportModal from '../../components/excel/ExcelImportModal';
 import {
   CalendarDays,
   Users,
@@ -11,10 +13,10 @@ import {
   DoorOpen,
   BookOpen,
   ArrowRight,
-  Clock,
   CheckCircle2,
   Sparkles,
   GitBranch,
+  FileSpreadsheet,
 } from 'lucide-react';
 import teacherService from '../../services/teacherService';
 import masterService from '../../services/masterService';
@@ -22,7 +24,8 @@ import subjectService from '../../services/subjectService';
 import timetableService from '../../services/timetableService';
 
 export const DashboardPage = () => {
-  const { user } = useAuth();
+  const { user, isTeacher } = useAuth();
+  const { t } = useTranslation();
   const [counts, setCounts] = useState({
     teachers: 0,
     classes: 0,
@@ -31,58 +34,74 @@ export const DashboardPage = () => {
     versions: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [excelModalOpen, setExcelModalOpen] = useState(false);
+
+  const fetchCounts = async () => {
+    try {
+      const [teachersData, classesData, roomsData, subjectsData, versionsData] =
+        await Promise.allSettled([
+          teacherService.getTeachers({ size: 1 }),
+          masterService.getClasses(null, { size: 1 }),
+          masterService.getRooms({ size: 1 }),
+          subjectService.getSubjects({ size: 1 }),
+          timetableService.getVersions(null, { size: 1 }),
+        ]);
+
+      setCounts({
+        teachers:
+          teachersData.status === 'fulfilled'
+            ? teachersData.value.totalElements || teachersData.value.length || 0
+            : 0,
+        classes:
+          classesData.status === 'fulfilled'
+            ? classesData.value.totalElements || classesData.value.length || 0
+            : 0,
+        rooms:
+          roomsData.status === 'fulfilled'
+            ? roomsData.value.totalElements || roomsData.value.length || 0
+            : 0,
+        subjects:
+          subjectsData.status === 'fulfilled'
+            ? subjectsData.value.totalElements || subjectsData.value.length || 0
+            : 0,
+        versions:
+          versionsData.status === 'fulfilled'
+            ? versionsData.value.totalElements || versionsData.value.length || 0
+            : 0,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchCounts = async () => {
-      try {
-        const [teachersData, classesData, roomsData, subjectsData, versionsData] =
-          await Promise.allSettled([
-            teacherService.getTeachers({ size: 1 }),
-            masterService.getClasses(null, { size: 1 }),
-            masterService.getRooms({ size: 1 }),
-            subjectService.getSubjects({ size: 1 }),
-            timetableService.getVersions(null, { size: 1 }),
-          ]);
-
-        setCounts({
-          teachers: teachersData.status === 'fulfilled' ? teachersData.value.totalElements || teachersData.value.length || 0 : 0,
-          classes: classesData.status === 'fulfilled' ? classesData.value.totalElements || classesData.value.length || 0 : 0,
-          rooms: roomsData.status === 'fulfilled' ? roomsData.value.totalElements || roomsData.value.length || 0 : 0,
-          subjects: subjectsData.status === 'fulfilled' ? subjectsData.value.totalElements || subjectsData.value.length || 0 : 0,
-          versions: versionsData.status === 'fulfilled' ? versionsData.value.totalElements || versionsData.value.length || 0 : 0,
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchCounts();
   }, []);
 
   const statCards = [
     {
-      title: 'Total Teachers',
+      title: t('dashboard.totalTeachers'),
       count: counts.teachers,
       icon: Users,
       color: 'bg-indigo-500 text-white',
       link: '/teachers',
     },
     {
-      title: 'Class Groups',
+      title: t('dashboard.classGroups'),
       count: counts.classes,
       icon: GraduationCap,
       color: 'bg-emerald-500 text-white',
       link: '/classes',
     },
     {
-      title: 'Rooms & Labs',
+      title: t('dashboard.roomsLabs'),
       count: counts.rooms,
       icon: DoorOpen,
       color: 'bg-amber-500 text-white',
       link: '/rooms',
     },
     {
-      title: 'Subjects',
+      title: t('dashboard.subjects'),
       count: counts.subjects,
       icon: BookOpen,
       color: 'bg-sky-500 text-white',
@@ -93,53 +112,53 @@ export const DashboardPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome, ${user?.fullName || 'Administrator'}`}
-        subtitle="Manage your school schedule, teachers, classes, and automatic timetable generation."
+        title={t('dashboard.welcome', { name: user?.fullName || 'Administrator' })}
+        subtitle={t('dashboard.subtitle')}
       >
         <Link to="/timetable">
           <Button variant="primary" icon={CalendarDays}>
-            Open Timetable Viewer
+            {t('dashboard.openViewer')}
           </Button>
         </Link>
       </PageHeader>
 
-      {/* Primary Hero Banner */}
       <div className="rounded-3xl bg-linear-to-r from-indigo-700 via-indigo-800 to-slate-900 p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
         <div className="max-w-2xl relative z-10">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-white text-xs font-semibold backdrop-blur-md mb-4 border border-white/10">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            Active Term: 2026 Term 1 Master Schedule
+            {t('dashboard.activeTermBadge')}
           </div>
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">
-            Conflict-Free Timetable Generator
+          <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2 sinhala-tamil-safe">
+            {t('dashboard.heroTitle')}
           </h2>
-          <p className="text-indigo-100 text-sm leading-relaxed mb-6">
-            Review the weekly period grid, assign teachers to classes, and manually fine-tune timetable placements with instant multi-tenant clash detection.
+          <p className="text-indigo-100 text-sm leading-relaxed mb-6 sinhala-tamil-safe">
+            {t('dashboard.heroDesc')}
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link to="/generate">
-              <Button variant="secondary" className="bg-white text-indigo-900 hover:bg-slate-100 font-bold">
-                <Sparkles className="w-4 h-4 mr-1.5" />
-                Generate Timetable
-              </Button>
-            </Link>
+            {!isTeacher() && (
+              <Link to="/generate">
+                <Button variant="secondary" className="bg-white text-indigo-900 hover:bg-slate-100 font-bold">
+                  <Sparkles className="w-4 h-4 mr-1.5" />
+                  {t('dashboard.generateBtn')}
+                </Button>
+              </Link>
+            )}
             <Link to="/timetable">
               <Button variant="outline" className="text-white border-white/30 hover:bg-white/10">
-                View Weekly Timetable
+                {t('dashboard.viewTimetableBtn')}
                 <ArrowRight className="w-4 h-4 ml-1" />
               </Button>
             </Link>
             <Link to="/versions">
               <Button variant="outline" className="text-white border-white/30 hover:bg-white/10">
                 <GitBranch className="w-4 h-4 mr-1.5" />
-                Versions
+                {t('dashboard.versionsBtn')}
               </Button>
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Metric Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {statCards.map((stat) => {
           const Icon = stat.icon;
@@ -166,6 +185,29 @@ export const DashboardPage = () => {
           );
         })}
       </div>
+
+      {!isTeacher() && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <FileSpreadsheet className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">{t('dashboard.excelTitle')}</h3>
+              <p className="text-xs text-slate-500 mt-0.5">{t('dashboard.excelDesc')}</p>
+            </div>
+          </div>
+          <Button variant="outline" icon={FileSpreadsheet} onClick={() => setExcelModalOpen(true)}>
+            {t('dashboard.excelBtn')}
+          </Button>
+        </div>
+      )}
+
+      <ExcelImportModal
+        isOpen={excelModalOpen}
+        onClose={() => setExcelModalOpen(false)}
+        onImportComplete={fetchCounts}
+      />
     </div>
   );
 };

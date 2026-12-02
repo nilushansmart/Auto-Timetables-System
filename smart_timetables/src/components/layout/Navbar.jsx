@@ -1,10 +1,12 @@
-import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
 import Badge from '../common/Badge';
+import LanguageSwitcher from '../common/LanguageSwitcher';
 import { LogOut, User as UserIcon, School, Menu } from 'lucide-react';
 
 export const Navbar = ({ onToggleSidebar }) => {
   const { user, logout } = useAuth();
+  const { t } = useTranslation();
 
   const roleColors = {
     SCHOOL_ADMIN: 'indigo',
@@ -13,7 +15,7 @@ export const Navbar = ({ onToggleSidebar }) => {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white/80 px-4 sm:px-6 backdrop-blur-md">
+    <header className="no-print sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white/80 px-4 sm:px-6 backdrop-blur-md">
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -30,17 +32,19 @@ export const Navbar = ({ onToggleSidebar }) => {
           </div>
           <div className="hidden sm:block">
             <span className="text-sm font-bold text-slate-900 tracking-tight block">
-              Smart Timetables
+              {t('app.name')}
             </span>
             <span className="text-xs text-slate-500 flex items-center gap-1 font-medium">
               <School className="w-3 h-3 text-slate-400" />
-              Demo Central College
+              {t('app.schoolName')}
             </span>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <LanguageSwitcher compact />
+
         <div className="flex items-center gap-2 pl-3 border-l border-slate-200">
           <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 font-semibold text-xs">
             {user?.fullName?.charAt(0) || <UserIcon className="w-4 h-4" />}
@@ -66,10 +70,10 @@ export const Navbar = ({ onToggleSidebar }) => {
           type="button"
           onClick={logout}
           className="flex items-center gap-1.5 p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer text-xs font-semibold"
-          title="Sign out"
+          title={t('nav.logout')}
         >
           <LogOut className="w-4 h-4" />
-          <span className="hidden sm:inline">Logout</span>
+          <span className="hidden sm:inline">{t('nav.logout')}</span>
         </button>
       </div>
     </header>

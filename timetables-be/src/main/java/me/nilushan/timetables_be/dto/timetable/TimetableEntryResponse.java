@@ -12,6 +12,8 @@ public record TimetableEntryResponse(
         Boolean isPinned,
         String subjectCode,
         String subjectNameEn,
+        String subjectNameSi,
+        String subjectNameTa,
         String teacherFullName,
         String teacherShortCode,
         String roomName,

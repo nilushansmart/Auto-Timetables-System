@@ -60,6 +60,8 @@ export function normalizeTimetableEntry(raw, lessonById = null) {
         id: lessonMeta?.subjectId ?? null,
         code: raw.subjectCode,
         nameEn: raw.subjectNameEn,
+        nameSi: raw.subjectNameSi ?? lessonMeta?.subjectNameSi ?? null,
+        nameTa: raw.subjectNameTa ?? lessonMeta?.subjectNameTa ?? null,
       },
       teacher: {
         id: lessonMeta?.teacherId ?? null,

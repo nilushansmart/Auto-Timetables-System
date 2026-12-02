@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/common/Table';
@@ -14,6 +15,7 @@ import { Plus, Clock, Trash2, Edit, CheckCircle } from 'lucide-react';
 import timeSlotService from '../../services/timeSlotService';
 
 export const TimeGridPage = () => {
+  const { t } = useTranslation();
   const [timeSlots, setTimeSlots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -134,11 +136,11 @@ export const TimeGridPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Weekly Time Grid Setup"
-        subtitle="Define periods, school days, teaching slots, intervals and assemblies for the school timetable."
+        title={t('master.timeGridTitle')}
+        subtitle={t('master.timeGridSubtitle')}
       >
         <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
-          Add Time Slot
+          {t('master.addTimeSlot')}
         </Button>
       </PageHeader>
 
@@ -158,22 +160,22 @@ export const TimeGridPage = () => {
         <Table>
           <TableHeader>
             <tr>
-              <TableHead>Day</TableHead>
-              <TableHead>Period</TableHead>
+              <TableHead>{t('common.day')}</TableHead>
+              <TableHead>{t('common.period')}</TableHead>
               <TableHead>Start Time</TableHead>
               <TableHead>End Time</TableHead>
               <TableHead>Slot Type</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="text-right">{t('common.actions')}</TableHead>
             </tr>
           </TableHeader>
           <TableBody>
             {timeSlots.map((slot) => (
               <TableRow key={slot.id}>
                 <TableCell className="font-bold text-slate-800">
-                  {dayNames[slot.dayOfWeek] || `Day ${slot.dayOfWeek}`}
+                  {t(`common.days.${slot.dayOfWeek}`, { defaultValue: dayNames[slot.dayOfWeek] || `Day ${slot.dayOfWeek}` })}
                 </TableCell>
                 <TableCell className="font-medium text-slate-700">
-                  Period {slot.periodNo}
+                  {t('common.period')} {slot.periodNo}
                 </TableCell>
                 <TableCell>{slot.startTime?.substring(0, 5)}</TableCell>
                 <TableCell>{slot.endTime?.substring(0, 5)}</TableCell>
@@ -191,7 +193,7 @@ export const TimeGridPage = () => {
                       icon={Edit}
                       className="text-slate-600 hover:text-indigo-600"
                     >
-                      Edit
+                      {t('common.edit')}
                     </Button>
                     <Button
                       variant="ghost"
@@ -200,7 +202,7 @@ export const TimeGridPage = () => {
                       icon={Trash2}
                       className="text-slate-400 hover:text-rose-600"
                     >
-                      Delete
+                      {t('common.delete')}
                     </Button>
                   </div>
                 </TableCell>

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   GitBranch,
   GitCompare,
@@ -10,6 +11,7 @@ import {
   AlertTriangle,
   Sparkles,
   RefreshCw,
+  Share2,
 } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
@@ -20,6 +22,7 @@ import EmptyState from '../../components/common/EmptyState';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ErrorAlert from '../../components/feedback/ErrorAlert';
 import VersionCompareModal from '../../components/versions/VersionCompareModal';
+import ShareLinkModal from '../../components/timetable/ShareLinkModal';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { getErrorMessage } from '../../api/client';
@@ -42,6 +45,7 @@ function formatDateTime(isoString) {
 }
 
 export const VersionsPage = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { isTeacher } = useAuth();
   const toast = useToast();
@@ -61,6 +65,7 @@ export const VersionsPage = () => {
   // Confirm lifecycle action
   const [pendingAction, setPendingAction] = useState(null); // { type: 'publish'|'archive'|'rollback', version }
   const [actionLoading, setActionLoading] = useState(false);
+  const [shareVersion, setShareVersion] = useState(null);
 
   const loadTerms = useCallback(async () => {
     try {
@@ -158,8 +163,8 @@ export const VersionsPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Timetable Versions"
-        subtitle="Inspect generated and manual timetable versions, compare lesson changes, publish active schedules, archive, or roll back."
+        title={t('versions.title')}
+        subtitle={t('versions.subtitle')}
       >
         <div className="flex items-center gap-2.5 flex-wrap">
           {compareIds.length === 2 && (
@@ -169,7 +174,7 @@ export const VersionsPage = () => {
               icon={GitCompare}
               onClick={() => setCompareOpen(true)}
             >
-              Compare Selected (2)
+              {t('versions.compareSelected')}
             </Button>
           )}
           <Button
@@ -178,7 +183,7 @@ export const VersionsPage = () => {
             icon={RefreshCw}
             onClick={() => loadVersions(selectedTermId)}
           >
-            Refresh
+            {t('common.refresh')}
           </Button>
           {canManage && (
             <Button
@@ -187,7 +192,7 @@ export const VersionsPage = () => {
               icon={Sparkles}
               onClick={() => navigate('/generate')}
             >
-              Generate New
+              {t('versions.generateNew')}
             </Button>
           )}
         </div>
@@ -336,8 +341,19 @@ export const VersionsPage = () => {
                             icon={ExternalLink}
                             onClick={() => navigate(`/timetable?versionId=${v.id}`)}
                           >
-                            Open
+                            {t('versions.open')}
                           </Button>
+
+                          {canManage && v.status === 'PUBLISHED' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              icon={Share2}
+                              onClick={() => setShareVersion(v)}
+                            >
+                              {t('timetable.shareLink')}
+                            </Button>
+                          )}
 
                           {canManage && v.status !== 'PUBLISHED' && (
                             <Button
@@ -346,7 +362,7 @@ export const VersionsPage = () => {
                               icon={CheckCircle}
                               onClick={() => setPendingAction({ type: 'publish', version: v })}
                             >
-                              Publish
+                              {t('versions.publish')}
                             </Button>
                           )}
 
@@ -357,7 +373,7 @@ export const VersionsPage = () => {
                               icon={Archive}
                               onClick={() => setPendingAction({ type: 'archive', version: v })}
                             >
-                              Archive
+                              {t('versions.archive')}
                             </Button>
                           )}
 
@@ -368,7 +384,7 @@ export const VersionsPage = () => {
                               icon={RotateCcw}
                               onClick={() => setPendingAction({ type: 'rollback', version: v })}
                             >
-                              Roll Back
+                              {t('versions.rollback')}
                             </Button>
                           )}
                         </div>
@@ -387,6 +403,12 @@ export const VersionsPage = () => {
         onClose={() => setCompareOpen(false)}
         versionA={compareVersionA}
         versionB={compareVersionB}
+      />
+
+      <ShareLinkModal
+        isOpen={Boolean(shareVersion)}
+        onClose={() => setShareVersion(null)}
+        version={shareVersion}
       />
 
       <ConfirmDialog

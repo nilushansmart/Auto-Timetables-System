@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import LessonCard from './LessonCard';
 import { Layers, AlertCircle, CheckCircle2 } from 'lucide-react';
 
@@ -25,13 +26,13 @@ export const TimetableSlotCell = ({
   conflictInfo = null,
   perspective = 'class',
 }) => {
+  const { t } = useTranslation();
   const [isDragOver, setIsDragOver] = useState(false);
 
   const isTeaching = timeSlot.slotType === 'TEACHING';
   const isDragActive = Boolean(draggingEntry);
   const isSourceSlot = Boolean(draggingEntry && draggingEntry.timeSlot?.id === timeSlot.id);
 
-  // Cluster parallel lessons (same lessonGroupId or multiple parallel entries sharing this cell)
   const groupedRender = (() => {
     if (entries.length <= 1) {
       return { groups: [], singles: entries };
@@ -55,7 +56,7 @@ export const TimetableSlotCell = ({
       if (list.length > 1) {
         groups.push({
           key,
-          label: list[0].lessonGroupName || 'Parallel Group',
+          label: list[0].lessonGroupName || t('timetable.parallelGroup'),
           items: list,
         });
       } else {
@@ -66,7 +67,7 @@ export const TimetableSlotCell = ({
     if (fallbackGroup.length > 1) {
       groups.push({
         key: 'parallel-shared',
-        label: 'Parallel / Basket Group',
+        label: t('timetable.parallelBasket'),
         items: fallbackGroup,
       });
     } else if (fallbackGroup.length === 1 && groups.length === 0) {
@@ -74,7 +75,7 @@ export const TimetableSlotCell = ({
         groups: [
           {
             key: 'parallel-combined',
-            label: entries.find((e) => e.lessonGroupName)?.lessonGroupName || 'Parallel Lessons',
+            label: entries.find((e) => e.lessonGroupName)?.lessonGroupName || t('timetable.parallelGroup'),
             items: entries,
           },
         ],
@@ -118,10 +119,11 @@ export const TimetableSlotCell = ({
   if (!isTeaching) {
     return (
       <div
-        className={`h-full min-h-[92px] p-2 rounded-xl border flex flex-col items-center justify-center text-center transition-all ${isDragActive
-          ? 'bg-slate-200/70 border-slate-300 opacity-65'
-          : 'bg-slate-100/70 border-slate-200/80'
-          }`}
+        className={`h-full min-h-[92px] p-2 rounded-xl border flex flex-col items-center justify-center text-center transition-all ${
+          isDragActive
+            ? 'bg-slate-200/70 border-slate-300 opacity-65'
+            : 'bg-slate-100/70 border-slate-200/80'
+        }`}
       >
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
           {timeSlot.slotType}
@@ -151,7 +153,7 @@ export const TimetableSlotCell = ({
   }
 
   const clashShortLabel = conflictInfo?.hasClash
-    ? CLASH_SHORT_LABELS[conflictInfo.clashType] || 'Conflict'
+    ? CLASH_SHORT_LABELS[conflictInfo.clashType] || t('timetable.clashHere')
     : null;
 
   return (
@@ -165,13 +167,13 @@ export const TimetableSlotCell = ({
       data-conflict={conflictInfo?.hasClash ? 'true' : 'false'}
       className={`min-h-[92px] p-1.5 rounded-xl border transition-all flex flex-col gap-1.5 ${dragRingClasses}`}
     >
-      {/* Live drag feedback banner */}
       {isDragActive && !isSourceSlot && conflictInfo && (
         <div
-          className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold leading-tight ${conflictInfo.hasClash
-            ? 'bg-rose-100 text-rose-800 border border-rose-200'
-            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-            }`}
+          className={`no-print flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold leading-tight ${
+            conflictInfo.hasClash
+              ? 'bg-rose-100 text-rose-800 border border-rose-200'
+              : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+          }`}
         >
           {conflictInfo.hasClash ? (
             <>
@@ -181,7 +183,7 @@ export const TimetableSlotCell = ({
           ) : (
             <>
               <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span>Available</span>
+              <span>{t('timetable.availableSlot')}</span>
             </>
           )}
         </div>
@@ -194,7 +196,7 @@ export const TimetableSlotCell = ({
               key={grp.key}
               className="rounded-xl border border-violet-200 bg-violet-50/50 p-1.5 space-y-1"
             >
-              <div className="flex items-center gap-1 px-1 text-[10px] font-bold uppercase tracking-wider text-violet-800">
+              <div className="flex items-center gap-1 px-1 text-[10px] font-bold uppercase tracking-wider text-violet-800 sinhala-tamil-safe">
                 <Layers className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span className="truncate">{grp.label}</span>
               </div>
@@ -235,9 +237,9 @@ export const TimetableSlotCell = ({
         <div className="flex-1 flex items-center justify-center text-slate-400 text-xs italic">
           {isDragOver
             ? conflictInfo?.hasClash
-              ? 'Clash here'
-              : 'Drop lesson here'
-            : 'Empty'}
+              ? t('timetable.clashHere')
+              : t('timetable.dropHere')
+            : t('common.empty')}
         </div>
       )}
     </div>

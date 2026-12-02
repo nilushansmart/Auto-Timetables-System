@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import Table, { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/common/Table';
@@ -13,7 +14,10 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { Plus, BookOpen, Edit, Trash2 } from 'lucide-react';
 import subjectService from '../../services/subjectService';
 
+import { getLocalizedSubjectName } from '../../i18n';
+
 export const SubjectListPage = () => {
+  const { t, i18n } = useTranslation();
   const [subjects, setSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -81,11 +85,11 @@ export const SubjectListPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Subject Curriculum"
-        subtitle="Manage academic subjects with multilingual metadata (English, Sinhala, Tamil) and practical flags."
+        title={t('master.subjectsTitle')}
+        subtitle={t('master.subjectsSubtitle')}
       >
         <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
-          Add Subject
+          {t('master.addSubject')}
         </Button>
       </PageHeader>
 
@@ -127,7 +131,12 @@ export const SubjectListPage = () => {
                 <TableCell className="font-mono font-bold text-indigo-700">
                   {sub.code}
                 </TableCell>
-                <TableCell className="font-bold text-slate-900">{sub.nameEn}</TableCell>
+                <TableCell className="font-bold text-slate-900 sinhala-tamil-safe">
+                  <div>{getLocalizedSubjectName(sub, i18n.language)}</div>
+                  {i18n.language !== 'en' && (
+                    <div className="text-[11px] font-normal text-slate-400">{sub.nameEn}</div>
+                  )}
+                </TableCell>
                 <TableCell className="font-medium text-slate-700">{sub.nameSi || '—'}</TableCell>
                 <TableCell className="font-medium text-slate-700">{sub.nameTa || '—'}</TableCell>
                 <TableCell>

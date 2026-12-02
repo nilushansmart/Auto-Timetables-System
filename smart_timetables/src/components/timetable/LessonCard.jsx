@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import { Lock, Unlock, Move, Trash2 } from 'lucide-react';
+import { getLocalizedSubjectName } from '../../i18n';
 
 export const LessonCard = ({
   entry,
@@ -11,6 +13,7 @@ export const LessonCard = ({
   perspective = 'class', // 'class' | 'teacher' | 'room'
   compact = false,
 }) => {
+  const { t, i18n } = useTranslation();
   const { lesson, room, isPinned } = entry;
   const subject = lesson?.subject;
   const teacher = lesson?.teacher;
@@ -27,7 +30,6 @@ export const LessonCard = ({
     onDragEndCard?.();
   };
 
-  // Generate a consistent pastel color based on subject code
   const getSubjectColor = (code = '') => {
     const colors = [
       'bg-indigo-50 border-indigo-200 text-indigo-900',
@@ -47,46 +49,54 @@ export const LessonCard = ({
   };
 
   const colorClass = getSubjectColor(subject?.code);
-  const subjectLabel = subject?.code || subject?.nameEn || 'Lesson';
+  const localizedName = getLocalizedSubjectName(entry, i18n.language);
+  const subjectLabel = localizedName || subject?.code || 'Lesson';
 
   return (
     <div
       draggable={canDrag}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      className={`group relative rounded-xl border ${compact ? 'p-2' : 'p-2.5'
-        } text-xs shadow-xs transition-all select-none ${colorClass} ${isPinned ? 'ring-2 ring-amber-400 border-amber-400' : ''
-        } ${canDrag ? 'cursor-grab active:cursor-grabbing hover:shadow-md hover:-translate-y-0.5' : ''
-        }`}
+      className={`group relative rounded-xl border ${
+        compact ? 'p-2' : 'p-2.5'
+      } text-xs shadow-xs transition-all select-none sinhala-tamil-safe ${colorClass} ${
+        isPinned ? 'ring-2 ring-amber-400 border-amber-400' : ''
+      } ${
+        canDrag ? 'cursor-grab active:cursor-grabbing hover:shadow-md hover:-translate-y-0.5' : ''
+      }`}
     >
       <div className="flex items-start justify-between gap-1 mb-1">
-        <div className="flex items-center gap-1 min-w-0">
-          <span className="font-bold tracking-tight text-xs line-clamp-1">
+        <div className="flex flex-wrap items-center gap-1 min-w-0">
+          <span
+            className="font-bold tracking-tight text-xs sinhala-tamil-safe"
+            title={subjectLabel}
+          >
             {subjectLabel}
           </span>
           {isPinned && (
             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-200/90 text-amber-950 text-[9px] font-bold uppercase tracking-wide shrink-0">
               <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-              Pinned
+              {t('timetable.pinned')}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="no-print flex items-center gap-0.5 shrink-0">
           {canDrag && onTogglePin && (
             <button
               type="button"
               aria-pressed={Boolean(isPinned)}
-              aria-label={isPinned ? `Unpin ${subjectLabel}` : `Pin ${subjectLabel}`}
-              title={isPinned ? 'Unpin lesson' : 'Pin lesson in place'}
+              aria-label={isPinned ? `${t('timetable.unpinLesson')}: ${subjectLabel}` : `${t('timetable.pinLesson')}: ${subjectLabel}`}
+              title={isPinned ? t('timetable.unpinLesson') : t('timetable.pinLesson')}
               onClick={(e) => {
                 e.stopPropagation();
                 onTogglePin(entry);
               }}
-              className={`p-1 rounded transition-colors cursor-pointer ${isPinned
-                ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                : 'opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-black/5 text-slate-600'
-                }`}
+              className={`p-1 rounded transition-colors cursor-pointer ${
+                isPinned
+                  ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                  : 'opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-black/5 text-slate-600'
+              }`}
             >
               {isPinned ? (
                 <Lock className="w-3 h-3" aria-hidden="true" />
@@ -105,9 +115,9 @@ export const LessonCard = ({
                     e.stopPropagation();
                     onMoveClick(entry);
                   }}
-                  aria-label={`Move ${subjectLabel}`}
+                  aria-label={`${t('timetable.moveSlot')}: ${subjectLabel}`}
                   className="p-1 rounded hover:bg-black/5 text-slate-600 cursor-pointer"
-                  title="Move to another slot"
+                  title={t('timetable.moveSlot')}
                 >
                   <Move className="w-3 h-3" aria-hidden="true" />
                 </button>
@@ -119,9 +129,9 @@ export const LessonCard = ({
                     e.stopPropagation();
                     onDeleteClick(entry);
                   }}
-                  aria-label={`Remove ${subjectLabel}`}
+                  aria-label={`${t('timetable.removeEntry')}: ${subjectLabel}`}
                   className="p-1 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
-                  title="Remove placement"
+                  title={t('timetable.removeEntry')}
                 >
                   <Trash2 className="w-3 h-3" aria-hidden="true" />
                 </button>
@@ -131,7 +141,10 @@ export const LessonCard = ({
         </div>
       </div>
 
-      <div className="space-y-0.5 text-[11px] opacity-90 leading-tight">
+      <div className="space-y-0.5 text-[11px] opacity-90 leading-snug">
+        {subject?.code && localizedName !== subject.code && (
+          <div className="text-[10px] font-mono opacity-75">{subject.code}</div>
+        )}
         {perspective !== 'teacher' && teacher && (
           <div className="font-medium text-slate-700 truncate">
             {teacher.callingName || teacher.fullName}
