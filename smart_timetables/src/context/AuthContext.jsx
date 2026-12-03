@@ -13,7 +13,7 @@ export const getDefaultRouteForRole = (role) => {
     case 'TEACHER':
       return '/me/today';
     case 'ZONAL_OFFICER':
-      return '/platform/schools';
+      return '/zonal';
     default:
       return '/timetable';
   }

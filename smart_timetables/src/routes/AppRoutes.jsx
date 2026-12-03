@@ -27,6 +27,9 @@ import SubstitutionsPage from '../pages/substitutions/SubstitutionsPage';
 import SubstitutionOverviewPage from '../pages/substitutions/SubstitutionOverviewPage';
 import SubstitutionReportsPage from '../pages/substitutions/SubstitutionReportsPage';
 import MySchedulePage from '../pages/me/MySchedulePage';
+import ZonalDashboardPage from '../pages/zonal/ZonalDashboardPage';
+import ZonalSchoolsPage from '../pages/zonal/ZonalSchoolsPage';
+import ZonalAttentionPage from '../pages/zonal/ZonalAttentionPage';
 
 const SCHOOL_ROLES = ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'];
 const SCHOOL_EDIT_ROLES = ['SCHOOL_ADMIN', 'COORDINATOR'];
@@ -93,6 +96,32 @@ export const AppRoutes = () => {
           element={
             <ProtectedRoute allowedRoles={['PLATFORM_ADMIN']}>
               <PlatformDataToolsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Read-Only Zonal Officer Routes */}
+        <Route
+          path="zonal"
+          element={
+            <ProtectedRoute allowedRoles={['ZONAL_OFFICER']}>
+              <ZonalDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="zonal/schools"
+          element={
+            <ProtectedRoute allowedRoles={['ZONAL_OFFICER']}>
+              <ZonalSchoolsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="zonal/attention"
+          element={
+            <ProtectedRoute allowedRoles={['ZONAL_OFFICER']}>
+              <ZonalAttentionPage />
             </ProtectedRoute>
           }
         />

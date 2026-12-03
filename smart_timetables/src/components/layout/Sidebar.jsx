@@ -21,14 +21,34 @@ import {
   ClipboardList,
   BarChart3,
   CalendarCheck,
+  Compass,
+  AlertTriangle,
   X,
 } from 'lucide-react';
 
 export const Sidebar = ({ isOpen, onClose }) => {
-  const { hasRole, isPlatformAdmin } = useAuth();
+  const { hasRole, isPlatformAdmin, isZonalOfficer } = useAuth();
   const { t } = useTranslation();
 
   const navItems = [
+    {
+      label: t('nav.zonalOverview'),
+      to: '/zonal',
+      icon: Compass,
+      roles: ['ZONAL_OFFICER'],
+    },
+    {
+      label: t('nav.zonalSchools'),
+      to: '/zonal/schools',
+      icon: Building2,
+      roles: ['ZONAL_OFFICER'],
+    },
+    {
+      label: t('nav.zonalAttention'),
+      to: '/zonal/attention',
+      icon: AlertTriangle,
+      roles: ['ZONAL_OFFICER'],
+    },
     {
       label: t('nav.platformSchools'),
       to: '/platform/schools',
@@ -174,7 +194,11 @@ export const Sidebar = ({ isOpen, onClose }) => {
 
         <div className="px-4 py-5">
           <div className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            {isPlatformAdmin() ? t('nav.platformSection') : t('nav.mainMenu')}
+            {isPlatformAdmin()
+              ? t('nav.platformSection')
+              : isZonalOfficer()
+              ? t('nav.zonalSection')
+              : t('nav.mainMenu')}
           </div>
           <nav className="space-y-1">
             {filteredNavItems.map((item) => {
