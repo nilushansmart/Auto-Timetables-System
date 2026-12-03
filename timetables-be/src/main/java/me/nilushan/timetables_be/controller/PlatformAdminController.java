@@ -8,6 +8,7 @@ import me.nilushan.timetables_be.dto.platform.*;
 import me.nilushan.timetables_be.dto.zonal.CreateZonalOfficerRequest;
 import me.nilushan.timetables_be.dto.zonal.UpdateOfficerAssignmentsRequest;
 import me.nilushan.timetables_be.dto.zonal.ZonalOfficerResponse;
+import me.nilushan.timetables_be.model.enums.InvoiceStatus;
 import me.nilushan.timetables_be.service.PlatformAdminService;
 import me.nilushan.timetables_be.service.SchoolDataLifecycleService;
 import me.nilushan.timetables_be.service.SubscriptionService;
@@ -15,7 +16,9 @@ import me.nilushan.timetables_be.service.ZonalOfficerAdminService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -37,15 +40,36 @@ public class PlatformAdminController {
     private final ZonalOfficerAdminService zonalOfficerAdminService;
 
     @GetMapping("/schools")
-    @Operation(summary = "List schools with aggregate usage statistics (teacher count, class count, last login, last generated)")
-    public ResponseEntity<Page<PlatformSchoolResponse>> listSchools(Pageable pageable) {
-        return ResponseEntity.ok(platformAdminService.listSchools(pageable));
+    @Operation(summary = "List schools with aggregate usage statistics (optionally including pending-deletion schools)")
+    public ResponseEntity<Page<PlatformSchoolResponse>> listSchools(
+            @RequestParam(defaultValue = "false") boolean includeDeleted,
+            Pageable pageable) {
+        return ResponseEntity.ok(platformAdminService.listSchools(includeDeleted, pageable));
     }
 
     @GetMapping("/schools/{id}")
     @Operation(summary = "Get a school summary with aggregate usage statistics and subscription")
     public ResponseEntity<PlatformSchoolResponse> getSchool(@PathVariable Long id) {
         return ResponseEntity.ok(platformAdminService.getSchool(id));
+    }
+
+    @GetMapping("/schools/{id}/users")
+    @Operation(summary = "List non-PII operational status of user accounts for a school")
+    public ResponseEntity<List<PlatformSchoolUserSummaryResponse>> listSchoolUsers(@PathVariable Long id) {
+        return ResponseEntity.ok(platformAdminService.listSchoolUsers(id));
+    }
+
+    @GetMapping("/schools/{id}/data-export")
+    @Operation(summary = "Download a school's PDPA data archive (JSON or CSV ZIP) audited for platform administration")
+    public ResponseEntity<byte[]> exportSchoolData(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "json") String format) {
+        byte[] zipBytes = lifecycleService.exportSchoolDataZip(id, format);
+        String filename = "school-" + id + "-pdpa-export-" + format.toLowerCase() + ".zip";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .body(zipBytes);
     }
 
     @PostMapping("/schools")
@@ -114,6 +138,15 @@ public class PlatformAdminController {
         return ResponseEntity.ok(subscriptionService.assignSubscription(id, request));
     }
 
+    @GetMapping("/invoices")
+    @Operation(summary = "List invoices across all schools with optional schoolId and status filters")
+    public ResponseEntity<Page<InvoiceResponse>> listAllInvoices(
+            @RequestParam(required = false) Long schoolId,
+            @RequestParam(required = false) InvoiceStatus status,
+            Pageable pageable) {
+        return ResponseEntity.ok(subscriptionService.listAllInvoices(schoolId, status, pageable));
+    }
+
     @GetMapping("/schools/{id}/invoices")
     @Operation(summary = "List invoices for a school")
     public ResponseEntity<Page<InvoiceResponse>> listInvoices(@PathVariable Long id, Pageable pageable) {
@@ -140,9 +173,11 @@ public class PlatformAdminController {
     }
 
     @GetMapping("/audit-logs")
-    @Operation(summary = "List platform and lifecycle audit logs")
-    public ResponseEntity<Page<AuditLogResponse>> listAuditLogs(Pageable pageable) {
-        return ResponseEntity.ok(lifecycleService.listPlatformAuditLogs(pageable));
+    @Operation(summary = "List platform and lifecycle audit logs (optionally filtered by schoolId)")
+    public ResponseEntity<Page<AuditLogResponse>> listAuditLogs(
+            @RequestParam(required = false) Long schoolId,
+            Pageable pageable) {
+        return ResponseEntity.ok(lifecycleService.listPlatformAuditLogs(schoolId, pageable));
     }
 
     @PostMapping("/maintenance/purge-expired")

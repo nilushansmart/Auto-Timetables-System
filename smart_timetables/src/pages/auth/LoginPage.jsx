@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
+import { getDefaultRouteForRole } from '../../context/AuthContext';
 import { useToast } from '../../hooks/useToast';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import LanguageSwitcher from '../../components/common/LanguageSwitcher';
-import { CalendarDays, ShieldCheck, Sparkles, School } from 'lucide-react';
+import { CalendarDays, ShieldCheck, Sparkles, School, Shield } from 'lucide-react';
 import { motion } from 'motion/react';
 
 export const LoginPage = () => {
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const [email, setEmail] = useState(location.state?.prefillEmail || '');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -19,9 +21,8 @@ export const LoginPage = () => {
   const { t } = useTranslation();
   const toast = useToast();
   const navigate = useNavigate();
-  const location = useLocation();
 
-  const from = location.state?.from?.pathname || '/timetable';
+  const requestedFrom = location.state?.from?.pathname;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,7 +32,13 @@ export const LoginPage = () => {
     try {
       const user = await login(email, password);
       toast.success(t('auth.welcomeBack', { name: user.fullName }));
-      navigate(from, { replace: true });
+      const defaultRoute = getDefaultRouteForRole(user.role);
+      const isPlatformTarget = requestedFrom?.startsWith('/platform');
+      const useRequested =
+        requestedFrom &&
+        requestedFrom !== '/login' &&
+        (user.role === 'PLATFORM_ADMIN' ? isPlatformTarget : !isPlatformTarget);
+      navigate(useRequested ? requestedFrom : defaultRoute, { replace: true });
     } catch (err) {
       const msg = err.response?.data?.message || t('auth.invalidCredentials');
       setError(msg);
@@ -43,6 +50,12 @@ export const LoginPage = () => {
 
   const handleFillDemo = () => {
     setEmail('admin@demoschool.lk');
+    setPassword('admin123');
+    setError('');
+  };
+
+  const handleFillPlatformDemo = () => {
+    setEmail('platform@smarttimetables.lk');
     setPassword('admin123');
     setError('');
   };
@@ -120,8 +133,8 @@ export const LoginPage = () => {
             </Button>
           </form>
 
-          <div className="mt-6 pt-6 border-t border-slate-100">
-            <div className="text-xs text-slate-500 mb-3 text-center font-medium">
+          <div className="mt-6 pt-6 border-t border-slate-100 space-y-2">
+            <div className="text-xs text-slate-500 mb-2 text-center font-medium">
               {t('auth.demoAccess')}
             </div>
             <button
@@ -131,6 +144,14 @@ export const LoginPage = () => {
             >
               <Sparkles className="w-4 h-4 text-indigo-600" />
               {t('auth.fillAdmin')} (admin@demoschool.lk)
+            </button>
+            <button
+              type="button"
+              onClick={handleFillPlatformDemo}
+              className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl border border-purple-200 bg-purple-50/70 text-purple-700 hover:bg-purple-100 text-xs font-bold transition-all cursor-pointer"
+            >
+              <Shield className="w-4 h-4 text-purple-600" />
+              {t('auth.fillPlatformAdmin')} (platform@smarttimetables.lk)
             </button>
           </div>
         </div>

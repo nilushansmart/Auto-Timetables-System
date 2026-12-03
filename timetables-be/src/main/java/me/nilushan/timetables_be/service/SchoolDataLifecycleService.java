@@ -11,5 +11,8 @@ public interface SchoolDataLifecycleService {
     PlatformSchoolResponse restoreSchool(Long schoolId);
     int purgeExpiredSchools();
     Page<AuditLogResponse> listSchoolAuditLogs(Long schoolId, Pageable pageable);
-    Page<AuditLogResponse> listPlatformAuditLogs(Pageable pageable);
+    default Page<AuditLogResponse> listPlatformAuditLogs(Pageable pageable) {
+        return listPlatformAuditLogs(null, pageable);
+    }
+    Page<AuditLogResponse> listPlatformAuditLogs(Long schoolId, Pageable pageable);
 }

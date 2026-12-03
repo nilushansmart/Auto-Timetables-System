@@ -64,7 +64,7 @@ public class PlatformAdminServiceImpl implements PlatformAdminService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<PlatformSchoolResponse> listSchools(Pageable pageable) {
+    public Page<PlatformSchoolResponse> listSchools(boolean includeDeleted, Pageable pageable) {
         Map<Long, SchoolRepository.PlatformSchoolUsageProjection> statsBySchool =
                 schoolRepository.fetchPlatformSchoolUsageStats().stream()
                         .collect(Collectors.toMap(
@@ -73,15 +73,17 @@ public class PlatformAdminServiceImpl implements PlatformAdminService {
                                 (a, b) -> a
                         ));
 
-        return schoolRepository.findByDeletedAtIsNullOrderByCreatedAtDesc(pageable)
-                .map(school -> toPlatformResponse(school, statsBySchool.get(school.getId())));
+        Page<School> schools = includeDeleted
+                ? schoolRepository.findAllByOrderByCreatedAtDesc(pageable)
+                : schoolRepository.findByDeletedAtIsNullOrderByCreatedAtDesc(pageable);
+
+        return schools.map(school -> toPlatformResponse(school, statsBySchool.get(school.getId())));
     }
 
     @Override
     @Transactional(readOnly = true)
     public PlatformSchoolResponse getSchool(Long schoolId) {
         School school = schoolRepository.findById(schoolId)
-                .filter(s -> s.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("School", schoolId));
 
         SchoolRepository.PlatformSchoolUsageProjection stats =
@@ -91,6 +93,34 @@ public class PlatformAdminServiceImpl implements PlatformAdminService {
                         .orElse(null);
 
         return toPlatformResponse(school, stats);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PlatformSchoolUserSummaryResponse> listSchoolUsers(Long schoolId) {
+        schoolRepository.findById(schoolId)
+                .orElseThrow(() -> new ResourceNotFoundException("School", schoolId));
+
+        List<AppUser> users = appUserRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent();
+        if (users.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> pendingUserIds = setupTokenRepository
+                .findByUserIdInAndUsedAtIsNull(users.stream().map(AppUser::getId).toList())
+                .stream()
+                .map(PasswordSetupToken::getUserId)
+                .collect(Collectors.toSet());
+
+        return users.stream()
+                .map(u -> new PlatformSchoolUserSummaryResponse(
+                        u.getId(),
+                        u.getRole(),
+                        u.getActive(),
+                        pendingUserIds.contains(u.getId()),
+                        u.getLastLoginAt(),
+                        u.getCreatedAt()
+                ))
+                .toList();
     }
 
     @Override
@@ -296,9 +326,33 @@ public class PlatformAdminServiceImpl implements PlatformAdminService {
     @Transactional(readOnly = true)
     public List<SchoolTemplateResponse> listTemplates() {
         return templateRepository.findByActiveTrueOrderByIdAsc().stream()
-                .map(t -> new SchoolTemplateResponse(
-                        t.getId(), t.getCode(), t.getName(), t.getSchoolType(), t.getDescription(), t.getCreatedAt()
-                ))
+                .map(t -> {
+                    List<TemplateTimeSlot> grid = readJson(t.getTimeGridJson(), new TypeReference<>() {});
+                    int teachingPeriods = (int) grid.stream()
+                            .filter(s -> s.slotType() == SlotType.TEACHING)
+                            .count();
+                    List<TemplateGrade> grades = readJson(t.getGradesJson(), new TypeReference<>() {});
+                    String gradesSummary = grades.isEmpty()
+                            ? "Custom"
+                            : "Grades " + grades.stream().mapToInt(TemplateGrade::gradeNo).min().orElse(1)
+                            + "–" + grades.stream().mapToInt(TemplateGrade::gradeNo).max().orElse(13);
+                    List<String> streams = readJson(t.getStreamsJson(), new TypeReference<>() {});
+                    List<String> mediums = readJson(t.getMediumsJson(), new TypeReference<>() {});
+                    List<TemplateSubject> subjects = readJson(t.getSubjectsJson(), new TypeReference<>() {});
+                    return new SchoolTemplateResponse(
+                            t.getId(),
+                            t.getCode(),
+                            t.getName(),
+                            t.getSchoolType(),
+                            t.getDescription(),
+                            teachingPeriods,
+                            gradesSummary,
+                            streams,
+                            mediums,
+                            subjects.size(),
+                            t.getCreatedAt()
+                    );
+                })
                 .toList();
     }
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { getDefaultRouteForRole } from '../context/AuthContext';
 import Spinner from '../components/common/Spinner';
 
 export const ProtectedRoute = ({ children, allowedRoles }) => {
@@ -20,7 +21,7 @@ export const ProtectedRoute = ({ children, allowedRoles }) => {
   }
 
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/timetable" replace />;
+    return <Navigate to={getDefaultRouteForRole(user.role)} replace />;
   }
 
   return children;

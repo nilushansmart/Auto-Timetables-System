@@ -182,6 +182,22 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<InvoiceResponse> listAllInvoices(Long schoolId, InvoiceStatus status, Pageable pageable) {
+        Page<Invoice> page;
+        if (schoolId != null && status != null) {
+            page = invoiceRepository.findBySchoolIdAndStatusOrderByCreatedAtDesc(schoolId, status, pageable);
+        } else if (schoolId != null) {
+            page = invoiceRepository.findBySchoolIdOrderByCreatedAtDesc(schoolId, pageable);
+        } else if (status != null) {
+            page = invoiceRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
+        } else {
+            page = invoiceRepository.findAllByOrderByCreatedAtDesc(pageable);
+        }
+        return page.map(this::toInvoiceResponse);
+    }
+
+    @Override
     @Transactional
     public InvoiceResponse markInvoicePaid(Long invoiceId, MarkInvoicePaidRequest request) {
         Invoice invoice = invoiceRepository.findById(invoiceId)

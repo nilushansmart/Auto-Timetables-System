@@ -13,14 +13,42 @@ import {
   Calendar,
   Sparkles,
   GitBranch,
+  Building2,
+  PlusCircle,
+  CreditCard,
+  DatabaseBackup,
   X,
 } from 'lucide-react';
 
 export const Sidebar = ({ isOpen, onClose }) => {
-  const { hasRole } = useAuth();
+  const { hasRole, isPlatformAdmin } = useAuth();
   const { t } = useTranslation();
 
   const navItems = [
+    {
+      label: t('nav.platformSchools'),
+      to: '/platform/schools',
+      icon: Building2,
+      roles: ['PLATFORM_ADMIN'],
+    },
+    {
+      label: t('nav.platformNewSchool'),
+      to: '/platform/schools/new',
+      icon: PlusCircle,
+      roles: ['PLATFORM_ADMIN'],
+    },
+    {
+      label: t('nav.platformPlans'),
+      to: '/platform/plans',
+      icon: CreditCard,
+      roles: ['PLATFORM_ADMIN'],
+    },
+    {
+      label: t('nav.platformDataTools'),
+      to: '/platform/data-tools',
+      icon: DatabaseBackup,
+      roles: ['PLATFORM_ADMIN'],
+    },
     {
       label: t('nav.timetable'),
       to: '/timetable',
@@ -118,7 +146,7 @@ export const Sidebar = ({ isOpen, onClose }) => {
 
         <div className="px-4 py-5">
           <div className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            {t('nav.mainMenu')}
+            {isPlatformAdmin() ? t('nav.platformSection') : t('nav.mainMenu')}
           </div>
           <nav className="space-y-1">
             {filteredNavItems.map((item) => {

@@ -18,6 +18,7 @@ import java.util.Optional;
 public interface SchoolRepository extends JpaRepository<School, Long> {
     Optional<School> findByCensusNo(String censusNo);
     Page<School> findByDeletedAtIsNullOrderByCreatedAtDesc(Pageable pageable);
+    Page<School> findAllByOrderByCreatedAtDesc(Pageable pageable);
     List<School> findByDeletedAtIsNotNullAndPurgeAfterBefore(OffsetDateTime cutoff);
 
     interface PlatformSchoolUsageProjection {

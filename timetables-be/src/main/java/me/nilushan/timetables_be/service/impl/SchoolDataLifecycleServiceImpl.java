@@ -63,7 +63,6 @@ public class SchoolDataLifecycleServiceImpl implements SchoolDataLifecycleServic
     private int retentionDays;
 
     @Override
-    @Transactional(readOnly = true)
     public byte[] exportSchoolDataZip(Long schoolId, String format) {
         String normalizedFormat = (format == null || format.isBlank()) ? "json" : format.trim().toLowerCase(Locale.ROOT);
         if (!"json".equals(normalizedFormat) && !"csv".equals(normalizedFormat)) {
@@ -71,8 +70,28 @@ public class SchoolDataLifecycleServiceImpl implements SchoolDataLifecycleServic
         }
 
         School school = schoolRepository.findById(schoolId)
-                .filter(s -> s.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("School", schoolId));
+
+        Long prevSchool = TenantContext.getSchoolId();
+        boolean prevPlatform = TenantContext.isPlatformAdmin();
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setReadOnly(true);
+
+        byte[] zipBytes;
+        try {
+            TenantContext.setPlatformAdmin(false);
+            TenantContext.setSchoolId(schoolId);
+            zipBytes = tx.execute(status -> buildSchoolExportZip(school, schoolId, normalizedFormat));
+        } finally {
+            TenantContext.setSchoolId(prevSchool);
+            TenantContext.setPlatformAdmin(prevPlatform);
+        }
+
+        auditLogService.logCurrent("PDPA_DATA_EXPORTED", "school", schoolId, Map.of("format", normalizedFormat));
+        return zipBytes;
+    }
+
+    private byte[] buildSchoolExportZip(School school, Long schoolId, String normalizedFormat) {
 
         List<UserExportView> users = appUserRepository.findBySchoolId(schoolId, Pageable.unpaged()).getContent()
                 .stream()
@@ -190,7 +209,6 @@ public class SchoolDataLifecycleServiceImpl implements SchoolDataLifecycleServic
             throw new IllegalStateException("Failed to generate PDPA ZIP export for school " + schoolId, ex);
         }
 
-        auditLogService.logCurrent("PDPA_DATA_EXPORTED", "school", schoolId, Map.of("format", normalizedFormat));
         return baos.toByteArray();
     }
 
@@ -297,9 +315,11 @@ public class SchoolDataLifecycleServiceImpl implements SchoolDataLifecycleServic
 
     @Override
     @Transactional(readOnly = true)
-    public Page<AuditLogResponse> listPlatformAuditLogs(Pageable pageable) {
-        return auditLogRepository.findAllByOrderByCreatedAtDesc(pageable)
-                .map(this::toAuditResponse);
+    public Page<AuditLogResponse> listPlatformAuditLogs(Long schoolId, Pageable pageable) {
+        Page<AuditLog> page = (schoolId != null)
+                ? auditLogRepository.findBySchoolIdOrderByCreatedAtDesc(schoolId, pageable)
+                : auditLogRepository.findAllByOrderByCreatedAtDesc(pageable);
+        return page.map(this::toAuditResponse);
     }
 
     private void revokeActiveSharesForSchool(Long schoolId, TransactionTemplate tx) {

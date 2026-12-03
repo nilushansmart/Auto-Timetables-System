@@ -9,6 +9,8 @@ export const Navbar = ({ onToggleSidebar }) => {
   const { t } = useTranslation();
 
   const roleColors = {
+    PLATFORM_ADMIN: 'purple',
+    ZONAL_OFFICER: 'amber',
     SCHOOL_ADMIN: 'indigo',
     COORDINATOR: 'emerald',
     TEACHER: 'sky',
@@ -36,7 +38,7 @@ export const Navbar = ({ onToggleSidebar }) => {
             </span>
             <span className="text-xs text-slate-500 flex items-center gap-1 font-medium">
               <School className="w-3 h-3 text-slate-400" />
-              {t('app.schoolName')}
+              {user?.role === 'PLATFORM_ADMIN' ? t('platform.consoleTag') : t('app.schoolName')}
             </span>
           </div>
         </div>

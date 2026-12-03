@@ -7,8 +7,12 @@ import org.springframework.data.domain.Pageable;
 import java.util.List;
 
 public interface PlatformAdminService {
-    Page<PlatformSchoolResponse> listSchools(Pageable pageable);
+    default Page<PlatformSchoolResponse> listSchools(Pageable pageable) {
+        return listSchools(false, pageable);
+    }
+    Page<PlatformSchoolResponse> listSchools(boolean includeDeleted, Pageable pageable);
     PlatformSchoolResponse getSchool(Long schoolId);
+    List<PlatformSchoolUserSummaryResponse> listSchoolUsers(Long schoolId);
     CreateSchoolResponse createSchool(CreateSchoolRequest request);
     PlatformSchoolResponse updateSchool(Long schoolId, UpdateSchoolRequest request);
     PlatformSchoolResponse activateSchool(Long schoolId);

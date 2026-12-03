@@ -29,6 +29,7 @@ import java.util.List;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -68,7 +69,7 @@ class PlatformAdminSecurityTest {
                 45L, 20L, OffsetDateTime.now().minusHours(2), OffsetDateTime.now().minusDays(1),
                 null
         );
-        when(platformAdminService.listSchools(any())).thenReturn(new PageImpl<>(List.of(summary)));
+        when(platformAdminService.listSchools(anyBoolean(), any())).thenReturn(new PageImpl<>(List.of(summary)));
 
         // Unauthenticated -> 401
         mockMvc.perform(get("/api/v1/platform/schools"))

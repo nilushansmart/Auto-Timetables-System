@@ -5,6 +5,18 @@ import { getSavedUserLanguage, setLanguageForUser } from '../i18n';
 // eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components
+export const getDefaultRouteForRole = (role) => {
+  switch (role) {
+    case 'PLATFORM_ADMIN':
+      return '/platform/schools';
+    case 'ZONAL_OFFICER':
+      return '/platform/schools';
+    default:
+      return '/timetable';
+  }
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem('user');
@@ -45,6 +57,8 @@ export const AuthProvider = ({ children }) => {
     return user.role === roles;
   }, [user]);
 
+  const isPlatformAdmin = useCallback(() => user?.role === 'PLATFORM_ADMIN', [user]);
+  const isZonalOfficer = useCallback(() => user?.role === 'ZONAL_OFFICER', [user]);
   const isSchoolAdmin = useCallback(() => user?.role === 'SCHOOL_ADMIN', [user]);
   const isCoordinator = useCallback(() => user?.role === 'COORDINATOR', [user]);
   const isTeacher = useCallback(() => user?.role === 'TEACHER', [user]);
@@ -58,11 +72,13 @@ export const AuthProvider = ({ children }) => {
       login,
       logout,
       hasRole,
+      isPlatformAdmin,
+      isZonalOfficer,
       isSchoolAdmin,
       isCoordinator,
       isTeacher,
     }),
-    [user, token, loading, hasRole, isSchoolAdmin, isCoordinator, isTeacher]
+    [user, token, loading, hasRole, isPlatformAdmin, isZonalOfficer, isSchoolAdmin, isCoordinator, isTeacher]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

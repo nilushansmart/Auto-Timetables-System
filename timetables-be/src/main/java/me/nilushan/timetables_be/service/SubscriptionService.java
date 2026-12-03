@@ -1,6 +1,7 @@
 package me.nilushan.timetables_be.service;
 
 import me.nilushan.timetables_be.dto.platform.*;
+import me.nilushan.timetables_be.model.enums.InvoiceStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -13,5 +14,6 @@ public interface SubscriptionService {
     void assertGenerationAllowed(Long schoolId);
     InvoiceResponse generateInvoice(Long schoolId, GenerateInvoiceRequest request);
     Page<InvoiceResponse> listInvoices(Long schoolId, Pageable pageable);
+    Page<InvoiceResponse> listAllInvoices(Long schoolId, InvoiceStatus status, Pageable pageable);
     InvoiceResponse markInvoicePaid(Long invoiceId, MarkInvoicePaidRequest request);
 }
