@@ -52,6 +52,7 @@ class PlatformAdminSecurityTest {
     @MockBean private PlatformAdminService platformAdminService;
     @MockBean private SubscriptionService subscriptionService;
     @MockBean private SchoolDataLifecycleService lifecycleService;
+    @MockBean private SchoolUserService schoolUserService;
     @MockBean private TeacherService teacherService;
     @MockBean private SolveJobService solveJobService;
     @MockBean private TimetableSolverService timetableSolverService;

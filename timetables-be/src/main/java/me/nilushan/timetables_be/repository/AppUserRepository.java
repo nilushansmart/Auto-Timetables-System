@@ -14,4 +14,5 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByEmailAndActiveTrue(String email);
     boolean existsByEmail(String email);
     Page<AppUser> findBySchoolId(Long schoolId, Pageable pageable);
+    Optional<AppUser> findFirstBySchoolIdAndTeacherIdAndActiveTrue(Long schoolId, Long teacherId);
 }
