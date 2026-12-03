@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import me.nilushan.timetables_be.observability.RequestCorrelationFilter;
+import org.slf4j.MDC;
 import org.springframework.context.annotation.Profile;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -46,12 +48,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                     SecurityContextHolder.getContext().setAuthentication(authentication);
 
+                    if (userDetails instanceof CustomUserDetails cud) {
+                        MDC.put(RequestCorrelationFilter.MDC_USER_ID, String.valueOf(cud.getId()));
+                        MDC.put(RequestCorrelationFilter.MDC_ROLE, cud.getRole().name());
+                    }
+
                     boolean isPlatformAdmin = userDetails.getAuthorities().stream()
                             .anyMatch(a -> "ROLE_PLATFORM_ADMIN".equals(a.getAuthority()));
                     if (isPlatformAdmin) {
                         TenantContext.setPlatformAdmin(true);
                     } else if (schoolId != null) {
                         TenantContext.setSchoolId(schoolId);
+                        MDC.put(RequestCorrelationFilter.MDC_SCHOOL_ID, String.valueOf(schoolId));
                     }
                 }
             }

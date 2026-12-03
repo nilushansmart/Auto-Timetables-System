@@ -84,7 +84,18 @@ class TimetableSolverWorkerTest {
                 timetableSolverService, new UnmetConstraintReportBuilder(new ObjectMapper()),
                 properties, txManager, listenerContainer
         );
+        lenient().when(queueGateway.tryClaimJob(anyLong())).thenReturn(true);
         worker.initSolverManagerForTest();
+    }
+
+    @Test
+    void processMessage_whenClaimDeniedByPeerWorker_skipsDuplicateExecution() {
+        when(queueGateway.tryClaimJob(999L)).thenReturn(false);
+
+        worker.processMessage(new SolveJobMessage(999L, schoolId));
+
+        verifyNoInteractions(solveJobRepository);
+        verifyNoInteractions(timetableSolverService);
     }
 
     @AfterEach

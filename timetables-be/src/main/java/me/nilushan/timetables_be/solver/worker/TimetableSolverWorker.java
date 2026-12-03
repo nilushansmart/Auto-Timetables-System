@@ -18,11 +18,13 @@ import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.SolverManagerConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import jakarta.annotation.PreDestroy;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.nilushan.timetables_be.model.entity.School;
 import me.nilushan.timetables_be.model.entity.SolveJob;
 import me.nilushan.timetables_be.model.enums.JobStatus;
+import me.nilushan.timetables_be.observability.ErrorTracker;
 import me.nilushan.timetables_be.repository.SchoolRepository;
 import me.nilushan.timetables_be.repository.SolveJobRepository;
 import me.nilushan.timetables_be.security.TenantContext;
@@ -36,6 +38,7 @@ import me.nilushan.timetables_be.solver.dto.SolveJobMessage;
 import me.nilushan.timetables_be.solver.queue.SolverQueueGateway;
 import me.nilushan.timetables_be.solver.service.TimetableSolverService;
 import me.nilushan.timetables_be.solver.service.impl.UnmetConstraintReportBuilder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
@@ -76,6 +79,18 @@ public class TimetableSolverWorker {
     private Thread workerThread;
     private MessageListener cancelListener;
     private volatile Long currentJobId;
+    private MeterRegistry meterRegistry;
+    private ErrorTracker errorTracker;
+
+    @Autowired(required = false)
+    public void setMeterRegistry(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+    }
+
+    @Autowired(required = false)
+    public void setErrorTracker(ErrorTracker errorTracker) {
+        this.errorTracker = errorTracker;
+    }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
@@ -243,14 +258,22 @@ public class TimetableSolverWorker {
     public void processMessage(SolveJobMessage msg) {
         Long jobId = msg.jobId();
         Long schoolId = msg.schoolId();
+        if (!queueGateway.tryClaimJob(jobId)) {
+            log.info("Solve job {} is already claimed by a peer worker; skipping duplicate processing", jobId);
+            return;
+        }
         currentJobId = jobId;
         TenantContext.setSchoolId(schoolId);
+        long startNanos = System.nanoTime();
 
         try {
             // 1. Transition QUEUED -> RUNNING (or skip if already cancelled)
             SolveJob runningJob = markRunningIfEligible(schoolId, jobId);
             if (runningJob == null) {
                 return;
+            }
+            if (meterRegistry != null) {
+                meterRegistry.counter("solver.jobs.started").increment();
             }
 
             queueGateway.markAlive(jobId);
@@ -344,12 +367,22 @@ public class TimetableSolverWorker {
             ));
             log.info("Solve job {} completed: score={}, versionId={}, entries={}",
                     jobId, finalScore, persisted.version().getId(), persisted.entriesCreated());
+            if (meterRegistry != null) {
+                meterRegistry.counter("solver.jobs.completed", "feasible", String.valueOf(finalScore.isFeasible())).increment();
+                meterRegistry.timer("solver.jobs.duration").record(Duration.ofNanos(System.nanoTime() - startNanos));
+            }
 
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             markCancelledOrFailedAfterInterrupt(schoolId, jobId);
         } catch (Exception ex) {
             log.error("Solve job {} failed: {}", jobId, ex.getMessage(), ex);
+            if (meterRegistry != null) {
+                meterRegistry.counter("solver.jobs.failed").increment();
+            }
+            if (errorTracker != null) {
+                errorTracker.captureException("solver-worker", ex, java.util.Map.of("jobId", jobId, "schoolId", schoolId));
+            }
             if (queueGateway.isCancelled(jobId) || isCancelledInDb(schoolId, jobId)) {
                 markCancelledAndNotify(schoolId, jobId, null, null);
             } else {
@@ -358,6 +391,7 @@ public class TimetableSolverWorker {
         } finally {
             currentJobId = null;
             queueGateway.clearAlive(jobId);
+            queueGateway.releaseJobClaim(jobId);
             TenantContext.clear();
         }
     }

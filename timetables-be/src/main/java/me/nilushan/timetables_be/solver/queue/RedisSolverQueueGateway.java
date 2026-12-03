@@ -12,12 +12,14 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.UUID;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class RedisSolverQueueGateway implements SolverQueueGateway {
 
+    private final String instanceId = UUID.randomUUID().toString();
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final SolverProperties properties;
@@ -88,6 +90,22 @@ public class RedisSolverQueueGateway implements SolverQueueGateway {
             redisTemplate.convertAndSend(properties.eventChannel(event.jobId()), json);
         } catch (JsonProcessingException e) {
             log.warn("Failed to publish solve job event for job {}: {}", event.jobId(), e.getMessage());
+        }
+    }
+
+    @Override
+    public boolean tryClaimJob(Long jobId) {
+        String key = "solver:job:claim:" + jobId;
+        Boolean acquired = redisTemplate.opsForValue().setIfAbsent(key, instanceId, Duration.ofMinutes(15));
+        return Boolean.TRUE.equals(acquired);
+    }
+
+    @Override
+    public void releaseJobClaim(Long jobId) {
+        String key = "solver:job:claim:" + jobId;
+        String owner = redisTemplate.opsForValue().get(key);
+        if (instanceId.equals(owner)) {
+            redisTemplate.delete(key);
         }
     }
 }

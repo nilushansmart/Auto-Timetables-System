@@ -25,4 +25,11 @@ public interface SolverQueueGateway {
     void clearAlive(Long jobId);
 
     void publishEvent(SolveJobEvent event);
+
+    default boolean tryClaimJob(Long jobId) {
+        return true;
+    }
+
+    default void releaseJobClaim(Long jobId) {
+    }
 }
