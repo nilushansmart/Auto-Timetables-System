@@ -99,7 +99,30 @@ export const CreateSchoolWizardPage = () => {
   };
 
   useEffect(() => {
-    loadCatalog();
+    let active = true;
+    Promise.all([platformService.listTemplates(), platformService.listPlans()])
+      .then(([tmplList, planList]) => {
+        if (!active) return;
+        setTemplates(tmplList || []);
+        setPlans(planList || []);
+        const match = tmplList?.find((item) => item.schoolType === 'GOV_1AB') || tmplList?.[0];
+        const trial = planList?.find((p) => p.code === 'FREE_TRIAL') || planList?.[0];
+        setForm((prev) => ({
+          ...prev,
+          templateCode: prev.templateCode || match?.code || '',
+          planCode: prev.planCode || trial?.code || 'FREE_TRIAL',
+        }));
+        setCatalogError('');
+      })
+      .catch((err) => {
+        if (active) setCatalogError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoadingCatalog(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleFieldChange = (field, value) => {

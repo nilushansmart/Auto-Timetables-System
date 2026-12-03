@@ -66,8 +66,29 @@ export const PlatformDataToolsPage = () => {
   }, []);
 
   useEffect(() => {
-    loadSchools();
-  }, [loadSchools]);
+    let active = true;
+    platformService
+      .listSchools({ page: 0, size: 200, includeDeleted: true })
+      .then((res) => {
+        if (!active) return;
+        const list = res?.content || [];
+        setSchools(list);
+        setSelectedSchoolId((prev) => {
+          if (prev && list.some((s) => String(s.id) === String(prev))) return prev;
+          return list[0]?.id ? String(list[0].id) : '';
+        });
+        setError('');
+      })
+      .catch((err) => {
+        if (active) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const selectedSchool = useMemo(
     () => schools.find((s) => String(s.id) === String(selectedSchoolId)) || null,

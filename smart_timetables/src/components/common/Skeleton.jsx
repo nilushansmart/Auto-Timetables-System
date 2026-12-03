@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion } from 'motion/react';
 
 export const Skeleton = ({ className = 'h-4 w-full rounded-lg' }) => (

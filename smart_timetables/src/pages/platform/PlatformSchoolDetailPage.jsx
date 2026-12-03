@@ -82,6 +82,30 @@ export const PlatformSchoolDetailPage = () => {
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [markPaidTarget, setMarkPaidTarget] = useState(null);
 
+  const applyLoadedDetail = (schoolRes, plansRes, invoicesRes, usersRes, auditRes) => {
+    setSchool(schoolRes);
+    setPlans(plansRes || []);
+    setInvoices(invoicesRes?.content || []);
+    setUsersSummary(usersRes || []);
+    setAuditLogs(auditRes?.content || []);
+
+    setEditForm({
+      name: schoolRes.name || '',
+      censusNo: schoolRes.censusNo || '',
+      type: schoolRes.type || 'GOV_1AB',
+      province: schoolRes.province || '',
+      zone: schoolRes.zone || '',
+      district: schoolRes.district || '',
+      timezone: schoolRes.timezone || 'Asia/Colombo',
+    });
+    if (schoolRes.subscription) {
+      setPlanForm({
+        planCode: schoolRes.subscription.planCode || 'STANDARD',
+        status: schoolRes.subscription.status || 'ACTIVE',
+      });
+    }
+  };
+
   const loadDetail = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -93,27 +117,7 @@ export const PlatformSchoolDetailPage = () => {
         platformService.listSchoolUsers(schoolId),
         platformService.listAuditLogs({ schoolId, page: 0, size: 50 }),
       ]);
-      setSchool(schoolRes);
-      setPlans(plansRes || []);
-      setInvoices(invoicesRes?.content || []);
-      setUsersSummary(usersRes || []);
-      setAuditLogs(auditRes?.content || []);
-
-      setEditForm({
-        name: schoolRes.name || '',
-        censusNo: schoolRes.censusNo || '',
-        type: schoolRes.type || 'GOV_1AB',
-        province: schoolRes.province || '',
-        zone: schoolRes.zone || '',
-        district: schoolRes.district || '',
-        timezone: schoolRes.timezone || 'Asia/Colombo',
-      });
-      if (schoolRes.subscription) {
-        setPlanForm({
-          planCode: schoolRes.subscription.planCode || 'STANDARD',
-          status: schoolRes.subscription.status || 'ACTIVE',
-        });
-      }
+      applyLoadedDetail(schoolRes, plansRes, invoicesRes, usersRes, auditRes);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -122,8 +126,29 @@ export const PlatformSchoolDetailPage = () => {
   }, [schoolId]);
 
   useEffect(() => {
-    loadDetail();
-  }, [loadDetail]);
+    let active = true;
+    Promise.all([
+      platformService.getSchool(schoolId),
+      platformService.listPlans(),
+      platformService.listSchoolInvoices(schoolId, { page: 0, size: 50 }),
+      platformService.listSchoolUsers(schoolId),
+      platformService.listAuditLogs({ schoolId, page: 0, size: 50 }),
+    ])
+      .then(([schoolRes, plansRes, invoicesRes, usersRes, auditRes]) => {
+        if (!active) return;
+        applyLoadedDetail(schoolRes, plansRes, invoicesRes, usersRes, auditRes);
+        setError('');
+      })
+      .catch((err) => {
+        if (active) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [schoolId]);
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();

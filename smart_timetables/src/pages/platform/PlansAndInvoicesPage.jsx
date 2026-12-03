@@ -62,8 +62,34 @@ export const PlansAndInvoicesPage = () => {
   }, [schoolFilter, statusFilter]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([
+      platformService.listPlans(),
+      platformService.listSchools({ page: 0, size: 200, includeDeleted: true }),
+      platformService.listAllInvoices({
+        page: 0,
+        size: 100,
+        schoolId: schoolFilter || undefined,
+        status: statusFilter || undefined,
+      }),
+    ])
+      .then(([planRes, schoolRes, invoiceRes]) => {
+        if (!active) return;
+        setPlans(planRes || []);
+        setSchools(schoolRes?.content || []);
+        setInvoices(invoiceRes?.content || []);
+        setError('');
+      })
+      .catch((err) => {
+        if (active) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [schoolFilter, statusFilter]);
 
   const schoolNameById = useMemo(
     () => Object.fromEntries(schools.map((s) => [s.id, s.name])),

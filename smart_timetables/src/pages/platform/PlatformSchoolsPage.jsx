@@ -68,8 +68,10 @@ export const PlatformSchoolsPage = () => {
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const fetchSchools = useCallback(async () => {
-    setLoading(true);
+  const fetchSchools = useCallback(async (showSpinner = true) => {
+    if (showSpinner) {
+      setLoading(true);
+    }
     setError('');
     try {
       const data = await platformService.listSchools({
@@ -86,8 +88,24 @@ export const PlatformSchoolsPage = () => {
   }, [includeDeleted]);
 
   useEffect(() => {
-    fetchSchools();
-  }, [fetchSchools]);
+    let active = true;
+    platformService
+      .listSchools({ page: 0, size: 200, includeDeleted })
+      .then((data) => {
+        if (!active) return;
+        setSchools(Array.isArray(data?.content) ? data.content : []);
+        setError('');
+      })
+      .catch((err) => {
+        if (active) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [includeDeleted]);
 
   const zoneOptions = useMemo(() => {
     const zones = Array.from(
