@@ -14,6 +14,8 @@ import me.nilushan.timetables_be.repository.TermRepository;
 import me.nilushan.timetables_be.repository.TimetableVersionRepository;
 import me.nilushan.timetables_be.security.CustomUserDetails;
 import me.nilushan.timetables_be.security.TenantContext;
+import me.nilushan.timetables_be.service.AuditLogService;
+import me.nilushan.timetables_be.service.SubscriptionService;
 import me.nilushan.timetables_be.solver.config.SolverProperties;
 import me.nilushan.timetables_be.solver.dto.*;
 import me.nilushan.timetables_be.solver.queue.SolverQueueGateway;
@@ -51,6 +53,8 @@ public class SolveJobServiceImpl implements SolveJobService {
     private final SolverSseBroker sseBroker;
     private final SolverProperties solverProperties;
     private final PlatformTransactionManager transactionManager;
+    private final SubscriptionService subscriptionService;
+    private final AuditLogService auditLogService;
 
     @Override
     public SolveJobResponse submitJob(Long termId, Integer timeLimitSeconds) {
@@ -59,6 +63,8 @@ public class SolveJobServiceImpl implements SolveJobService {
         }
         Long schoolId = getRequiredSchoolId();
         Long userId = getCurrentUserId();
+
+        subscriptionService.assertGenerationAllowed(schoolId);
 
         int effectiveLimitSec = timeLimitSeconds != null
                 ? timeLimitSeconds
@@ -110,6 +116,8 @@ public class SolveJobServiceImpl implements SolveJobService {
         try {
             queueGateway.clearCancelFlag(savedJob.getId());
             queueGateway.enqueue(new SolveJobMessage(savedJob.getId(), schoolId));
+            auditLogService.log(schoolId, userId, "SOLVE_JOB_SUBMITTED", "solve_job", savedJob.getId(),
+                    java.util.Map.of("termId", termId, "timeLimitSec", effectiveLimitSec));
             log.info("Enqueued solve job {} for schoolId={}, termId={}", savedJob.getId(), schoolId, termId);
         } catch (Exception ex) {
             log.error("Failed to push solve job {} to Redis queue: {}", savedJob.getId(), ex.getMessage());

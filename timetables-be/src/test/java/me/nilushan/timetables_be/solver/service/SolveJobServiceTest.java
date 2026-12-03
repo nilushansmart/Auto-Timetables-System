@@ -11,6 +11,8 @@ import me.nilushan.timetables_be.repository.SolveJobRepository;
 import me.nilushan.timetables_be.repository.TermRepository;
 import me.nilushan.timetables_be.repository.TimetableVersionRepository;
 import me.nilushan.timetables_be.security.TenantContext;
+import me.nilushan.timetables_be.service.AuditLogService;
+import me.nilushan.timetables_be.service.SubscriptionService;
 import me.nilushan.timetables_be.solver.config.SolverProperties;
 import me.nilushan.timetables_be.solver.dto.*;
 import me.nilushan.timetables_be.solver.queue.SolverQueueGateway;
@@ -52,6 +54,10 @@ class SolveJobServiceTest {
     private SolverQueueGateway queueGateway;
     @Mock
     private SolverSseBroker sseBroker;
+    @Mock
+    private SubscriptionService subscriptionService;
+    @Mock
+    private AuditLogService auditLogService;
 
     private SolverProperties properties;
     private SolveJobServiceImpl solveJobService;
@@ -81,7 +87,8 @@ class SolveJobServiceTest {
 
         solveJobService = new SolveJobServiceImpl(
                 solveJobRepository, termRepository, timetableVersionRepository,
-                timetableSolverService, queueGateway, sseBroker, properties, txManager
+                timetableSolverService, queueGateway, sseBroker, properties, txManager,
+                subscriptionService, auditLogService
         );
     }
 

@@ -39,14 +39,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Long schoolId = tokenProvider.getSchoolIdFromToken(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                if (userDetails.isEnabled()) {
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
 
-                if (schoolId != null) {
-                    TenantContext.setSchoolId(schoolId);
+                    boolean isPlatformAdmin = userDetails.getAuthorities().stream()
+                            .anyMatch(a -> "ROLE_PLATFORM_ADMIN".equals(a.getAuthority()));
+                    if (isPlatformAdmin) {
+                        TenantContext.setPlatformAdmin(true);
+                    } else if (schoolId != null) {
+                        TenantContext.setSchoolId(schoolId);
+                    }
                 }
             }
 

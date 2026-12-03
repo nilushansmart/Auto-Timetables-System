@@ -14,6 +14,8 @@ public interface TimetableShareRepository extends JpaRepository<TimetableShare, 
 
     List<TimetableShare> findBySchoolIdAndVersionIdAndActiveTrueOrderByCreatedAtDesc(Long schoolId, Long versionId);
 
+    List<TimetableShare> findBySchoolIdAndActiveTrue(Long schoolId);
+
     Optional<TimetableShare> findFirstBySchoolIdAndVersionIdAndActiveTrueOrderByCreatedAtDesc(Long schoolId, Long versionId);
 
     interface ResolvedShareProjection {

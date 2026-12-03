@@ -20,18 +20,19 @@ public class TenantAwareJpaTransactionManager extends JpaTransactionManager {
     protected void doBegin(Object transaction, TransactionDefinition definition) {
         super.doBegin(transaction, definition);
         Long schoolId = TenantContext.getSchoolId();
-        if (schoolId != null) {
-            EntityManagerHolder emHolder = (EntityManagerHolder)
-                    TransactionSynchronizationManager.getResource(obtainEntityManagerFactory());
-            if (emHolder != null) {
-                Session session = emHolder.getEntityManager().unwrap(Session.class);
-                session.doWork(connection -> {
-                    try (PreparedStatement ps = connection.prepareStatement("SELECT set_config('app.school_id', ?, true)")) {
-                        ps.setString(1, String.valueOf(schoolId));
-                        ps.execute();
-                    }
-                });
-            }
+        boolean isPlatformAdmin = TenantContext.isPlatformAdmin();
+        EntityManagerHolder emHolder = (EntityManagerHolder)
+                TransactionSynchronizationManager.getResource(obtainEntityManagerFactory());
+        if (emHolder != null) {
+            Session session = emHolder.getEntityManager().unwrap(Session.class);
+            session.doWork(connection -> {
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "SELECT set_config('app.school_id', ?, true), set_config('app.platform_admin', ?, true)")) {
+                    ps.setString(1, schoolId != null ? String.valueOf(schoolId) : "");
+                    ps.setString(2, isPlatformAdmin ? "true" : "");
+                    ps.execute();
+                }
+            });
         }
     }
 }
