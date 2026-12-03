@@ -5,9 +5,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import me.nilushan.timetables_be.dto.platform.*;
+import me.nilushan.timetables_be.dto.zonal.CreateZonalOfficerRequest;
+import me.nilushan.timetables_be.dto.zonal.UpdateOfficerAssignmentsRequest;
+import me.nilushan.timetables_be.dto.zonal.ZonalOfficerResponse;
 import me.nilushan.timetables_be.service.PlatformAdminService;
 import me.nilushan.timetables_be.service.SchoolDataLifecycleService;
 import me.nilushan.timetables_be.service.SubscriptionService;
+import me.nilushan.timetables_be.service.ZonalOfficerAdminService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +34,7 @@ public class PlatformAdminController {
     private final PlatformAdminService platformAdminService;
     private final SubscriptionService subscriptionService;
     private final SchoolDataLifecycleService lifecycleService;
+    private final ZonalOfficerAdminService zonalOfficerAdminService;
 
     @GetMapping("/schools")
     @Operation(summary = "List schools with aggregate usage statistics (teacher count, class count, last login, last generated)")
@@ -145,5 +150,25 @@ public class PlatformAdminController {
     public ResponseEntity<Map<String, Integer>> purgeExpiredSchools() {
         int purged = lifecycleService.purgeExpiredSchools();
         return ResponseEntity.ok(Map.of("purgedSchools", purged));
+    }
+
+    @PostMapping("/officers")
+    @Operation(summary = "Create a read-only ZONAL_OFFICER user with school, zone, or province scope assignments")
+    public ResponseEntity<ZonalOfficerResponse> createOfficer(@Valid @RequestBody CreateZonalOfficerRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(zonalOfficerAdminService.createOfficer(request));
+    }
+
+    @GetMapping("/officers")
+    @Operation(summary = "List ZONAL_OFFICER accounts and their assigned schools, zones, and provinces")
+    public ResponseEntity<List<ZonalOfficerResponse>> listOfficers() {
+        return ResponseEntity.ok(zonalOfficerAdminService.listOfficers());
+    }
+
+    @PutMapping("/officers/{userId}/assignments")
+    @Operation(summary = "Replace school, zone, or province scope assignments for a ZONAL_OFFICER")
+    public ResponseEntity<ZonalOfficerResponse> updateOfficerAssignments(
+            @PathVariable Long userId,
+            @Valid @RequestBody UpdateOfficerAssignmentsRequest request) {
+        return ResponseEntity.ok(zonalOfficerAdminService.updateAssignments(userId, request));
     }
 }
