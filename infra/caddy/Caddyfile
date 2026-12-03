@@ -1,0 +1,26 @@
+{$SITE_ADDRESS:localhost} {
+	# Uses internal CA when SITE_ADDRESS is localhost, or automatic ACME TLS for a public domain.
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	@api path /api/* /actuator/health /actuator/health/*
+	handle @api {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}

@@ -1,6 +1,9 @@
 package me.nilushan.timetables_be.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import me.nilushan.timetables_be.dto.timetable.ClashCheckRequest;
+import me.nilushan.timetables_be.dto.timetable.ClashCheckResult;
+import me.nilushan.timetables_be.dto.timetable.SlotClashCheckItem;
 import me.nilushan.timetables_be.dto.timetable.TimetableEntryRequest;
 import me.nilushan.timetables_be.dto.timetable.TimetableEntryResponse;
 import me.nilushan.timetables_be.dto.timetable.TimetableVersionRequest;
@@ -11,14 +14,18 @@ import me.nilushan.timetables_be.exception.UnauthorizedException;
 import me.nilushan.timetables_be.model.entity.*;
 import me.nilushan.timetables_be.model.enums.VersionStatus;
 import me.nilushan.timetables_be.repository.*;
+import me.nilushan.timetables_be.security.CustomUserDetails;
 import me.nilushan.timetables_be.security.TenantContext;
 import me.nilushan.timetables_be.service.ClashDetectionService;
 import me.nilushan.timetables_be.service.TimetableService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,7 +43,16 @@ public class TimetableServiceImpl implements TimetableService {
     private final SubjectRepository subjectRepository;
     private final TeacherRepository teacherRepository;
     private final ClassGroupRepository classGroupRepository;
+    private final AppUserRepository appUserRepository;
     private final ClashDetectionService clashDetectionService;
+
+    private Long getCurrentUserId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof CustomUserDetails details) {
+            return details.getId();
+        }
+        return null;
+    }
 
     private Long getRequiredSchoolId() {
         Long schoolId = TenantContext.getSchoolId();
@@ -58,6 +74,7 @@ public class TimetableServiceImpl implements TimetableService {
                 .termId(request.termId())
                 .name(request.name())
                 .status(VersionStatus.DRAFT)
+                .createdBy(getCurrentUserId())
                 .build();
 
         TimetableVersion saved = versionRepository.save(version);
@@ -87,6 +104,81 @@ public class TimetableServiceImpl implements TimetableService {
         return versionRepository.findBySchoolIdAndTermId(schoolId, termId).stream()
                 .map(this::mapToVersionResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public TimetableVersionResponse publishVersion(Long id) {
+        Long schoolId = getRequiredSchoolId();
+        TimetableVersion target = versionRepository.findBySchoolIdAndId(schoolId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("TimetableVersion", id));
+
+        versionRepository.findBySchoolIdAndTermIdAndStatus(schoolId, target.getTermId(), VersionStatus.PUBLISHED)
+                .ifPresent(existingPublished -> {
+                    if (!existingPublished.getId().equals(target.getId())) {
+                        existingPublished.setStatus(VersionStatus.ARCHIVED);
+                        versionRepository.saveAndFlush(existingPublished);
+                    }
+                });
+
+        target.setStatus(VersionStatus.PUBLISHED);
+        target.setPublishedAt(OffsetDateTime.now());
+        TimetableVersion saved = versionRepository.save(target);
+        return mapToVersionResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public TimetableVersionResponse archiveVersion(Long id) {
+        Long schoolId = getRequiredSchoolId();
+        TimetableVersion target = versionRepository.findBySchoolIdAndId(schoolId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("TimetableVersion", id));
+        target.setStatus(VersionStatus.ARCHIVED);
+        TimetableVersion saved = versionRepository.save(target);
+        return mapToVersionResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public TimetableVersionResponse rollbackVersion(Long id) {
+        Long schoolId = getRequiredSchoolId();
+        TimetableVersion source = versionRepository.findBySchoolIdAndId(schoolId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("TimetableVersion", id));
+
+        String baseName = source.getName() != null ? source.getName() : ("Version #" + source.getId());
+        String rollbackName = ("Rollback: " + baseName);
+        if (rollbackName.length() > 100) {
+            rollbackName = rollbackName.substring(0, 100);
+        }
+
+        TimetableVersion clone = TimetableVersion.builder()
+                .schoolId(schoolId)
+                .termId(source.getTermId())
+                .solveJobId(source.getSolveJobId())
+                .name(rollbackName)
+                .status(VersionStatus.DRAFT)
+                .hardScore(source.getHardScore())
+                .softScore(source.getSoftScore())
+                .createdBy(getCurrentUserId())
+                .constraintReport(source.getConstraintReport())
+                .build();
+
+        TimetableVersion savedVersion = versionRepository.save(clone);
+
+        List<TimetableEntry> sourceEntries = entryRepository.findByVersionId(source.getId());
+        List<TimetableEntry> copiedEntries = sourceEntries.stream()
+                .map(entry -> TimetableEntry.builder()
+                        .schoolId(schoolId)
+                        .versionId(savedVersion.getId())
+                        .lessonId(entry.getLessonId())
+                        .timeSlotId(entry.getTimeSlotId())
+                        .roomId(entry.getRoomId())
+                        .isPinned(entry.getIsPinned())
+                        .build())
+                .toList();
+        entryRepository.saveAll(copiedEntries);
+
+        return mapToVersionResponse(savedVersion);
     }
 
     @Override
@@ -182,6 +274,17 @@ public class TimetableServiceImpl implements TimetableService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<TimetableEntryResponse> getAllEntries(Long versionId) {
+        Long schoolId = getRequiredSchoolId();
+        versionRepository.findBySchoolIdAndId(schoolId, versionId)
+                .orElseThrow(() -> new ResourceNotFoundException("TimetableVersion", versionId));
+        return entryRepository.findByVersionId(versionId).stream()
+                .map(this::mapToEntryResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<TimetableEntryResponse> getEntriesByClass(Long versionId, Long classGroupId) {
         Long schoolId = getRequiredSchoolId();
         versionRepository.findBySchoolIdAndId(schoolId, versionId)
@@ -213,7 +316,30 @@ public class TimetableServiceImpl implements TimetableService {
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<SlotClashCheckItem> checkClashes(Long versionId, ClashCheckRequest request) {
+        Long schoolId = getRequiredSchoolId();
+        versionRepository.findBySchoolIdAndId(schoolId, versionId)
+                .orElseThrow(() -> new ResourceNotFoundException("TimetableVersion", versionId));
+
+        return clashDetectionService.checkClashesBatch(
+                schoolId,
+                versionId,
+                request.lessonId(),
+                request.timeSlotIds(),
+                request.roomId(),
+                request.excludeEntryId()
+        );
+    }
+
     private TimetableVersionResponse mapToVersionResponse(TimetableVersion v) {
+        String createdByName = null;
+        if (v.getCreatedBy() != null) {
+            createdByName = appUserRepository.findById(v.getCreatedBy())
+                    .map(AppUser::getFullName)
+                    .orElse(null);
+        }
         return new TimetableVersionResponse(
                 v.getId(),
                 v.getSchoolId(),
@@ -224,8 +350,10 @@ public class TimetableServiceImpl implements TimetableService {
                 v.getHardScore(),
                 v.getSoftScore(),
                 v.getCreatedBy(),
+                createdByName,
                 v.getCreatedAt(),
-                v.getPublishedAt()
+                v.getPublishedAt(),
+                v.getConstraintReport()
         );
     }
 
@@ -236,6 +364,8 @@ public class TimetableServiceImpl implements TimetableService {
 
         String subjectCode = null;
         String subjectName = null;
+        String subjectNameSi = null;
+        String subjectNameTa = null;
         String teacherName = null;
         String teacherShort = null;
         List<String> classNames = List.of();
@@ -245,6 +375,8 @@ public class TimetableServiceImpl implements TimetableService {
             if (sub != null) {
                 subjectCode = sub.getCode();
                 subjectName = sub.getNameEn();
+                subjectNameSi = sub.getNameSi();
+                subjectNameTa = sub.getNameTa();
             }
             Teacher t = teacherRepository.findById(l.getTeacherId()).orElse(null);
             if (t != null) {
@@ -267,6 +399,8 @@ public class TimetableServiceImpl implements TimetableService {
                 e.getIsPinned(),
                 subjectCode,
                 subjectName,
+                subjectNameSi,
+                subjectNameTa,
                 teacherName,
                 teacherShort,
                 r != null ? r.getName() : null,

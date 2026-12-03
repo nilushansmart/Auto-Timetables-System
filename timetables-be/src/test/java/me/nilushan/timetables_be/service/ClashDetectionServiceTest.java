@@ -1,6 +1,7 @@
 package me.nilushan.timetables_be.service;
 
 import me.nilushan.timetables_be.dto.timetable.ClashCheckResult;
+import me.nilushan.timetables_be.dto.timetable.SlotClashCheckItem;
 import me.nilushan.timetables_be.exception.ConflictException;
 import me.nilushan.timetables_be.model.entity.*;
 import me.nilushan.timetables_be.model.enums.AvailabilityKind;
@@ -21,6 +22,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -307,5 +309,39 @@ class ClashDetectionServiceTest {
 
         ClashCheckResult result = clashDetectionService.checkClash(schoolId, versionId, lessonId, slotId, null, entryId);
         assertThat(result.hasClash()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Batch clash check evaluates multiple slots accurately in one pass")
+    void checkClashesBatch_evaluatesMultipleSlotsInMemory() {
+        TimeSlot freeSlot = TimeSlot.builder()
+                .id(11L).schoolId(schoolId).dayOfWeek((short) 1).periodNo((short) 2)
+                .startTime(LocalTime.of(8, 30)).endTime(LocalTime.of(9, 10)).slotType(SlotType.TEACHING).build();
+
+        when(timeSlotRepository.findBySchoolIdOrderByDayOfWeekAscPeriodNoAsc(schoolId))
+                .thenReturn(List.of(teachingSlot, freeSlot));
+        when(lessonRepository.findBySchoolIdAndId(schoolId, lessonId)).thenReturn(Optional.of(targetLesson));
+        when(teacherRepository.findBySchoolIdAndId(schoolId, teacherId)).thenReturn(Optional.of(teacher));
+        when(teacherAvailabilityRepository.findByIdTeacherId(teacherId)).thenReturn(List.of());
+
+        TimetableEntry busyEntry = TimetableEntry.builder()
+                .id(210L).versionId(versionId).timeSlotId(slotId).lessonId(310L).build();
+        Lesson clashLesson = Lesson.builder()
+                .id(310L).teacherId(teacherId).subjectId(106L).build();
+        Subject physics = Subject.builder().id(106L).nameEn("Physics").build();
+
+        when(timetableEntryRepository.findByVersionId(versionId)).thenReturn(List.of(busyEntry));
+        when(lessonRepository.findAllById(any())).thenReturn(List.of(targetLesson, clashLesson));
+        when(lessonClassRepository.findByIdLessonIdIn(any())).thenReturn(List.of());
+        when(subjectRepository.findAllById(any())).thenReturn(List.of(physics));
+        when(classGroupRepository.findAllById(any())).thenReturn(List.of());
+
+        List<SlotClashCheckItem> results = clashDetectionService.checkClashesBatch(
+                schoolId, versionId, lessonId, List.of(slotId, 11L), null, null);
+
+        assertThat(results).hasSize(2);
+        assertThat(results.get(0).hasClash()).isTrue();
+        assertThat(results.get(0).clashType()).isEqualTo("TEACHER_DOUBLE_BOOKING");
+        assertThat(results.get(1).hasClash()).isFalse();
     }
 }

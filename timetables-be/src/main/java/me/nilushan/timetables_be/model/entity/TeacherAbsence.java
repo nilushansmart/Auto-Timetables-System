@@ -2,8 +2,12 @@ package me.nilushan.timetables_be.model.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "teacher_absence")
@@ -30,4 +34,23 @@ public class TeacherAbsence {
 
     @Column(name = "reason", length = 200)
     private String reason;
+
+    @Column(name = "full_day", nullable = false)
+    @Builder.Default
+    private Boolean fullDay = true;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "period_nos", columnDefinition = "jsonb")
+    private List<Short> periodNos;
+
+    @Column(name = "created_by")
+    private Long createdBy;
+
+    @Column(name = "created_at", nullable = false)
+    @Builder.Default
+    private OffsetDateTime createdAt = OffsetDateTime.now();
+
+    @Column(name = "updated_at", nullable = false)
+    @Builder.Default
+    private OffsetDateTime updatedAt = OffsetDateTime.now();
 }

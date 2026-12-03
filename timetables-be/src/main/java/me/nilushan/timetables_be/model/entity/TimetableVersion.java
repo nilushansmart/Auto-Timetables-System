@@ -4,7 +4,9 @@ import jakarta.persistence.*;
 import lombok.*;
 import me.nilushan.timetables_be.model.enums.VersionStatus;
 import org.hibernate.annotations.JdbcType;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
@@ -55,4 +57,8 @@ public class TimetableVersion {
 
     @Column(name = "published_at")
     private OffsetDateTime publishedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "constraint_report", columnDefinition = "jsonb")
+    private String constraintReport;
 }

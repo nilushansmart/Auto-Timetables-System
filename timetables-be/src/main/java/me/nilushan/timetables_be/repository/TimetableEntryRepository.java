@@ -14,6 +14,8 @@ public interface TimetableEntryRepository extends JpaRepository<TimetableEntry, 
 
     List<TimetableEntry> findByVersionId(Long versionId);
 
+    List<TimetableEntry> findByVersionIdAndIsPinnedTrue(Long versionId);
+
     List<TimetableEntry> findByVersionIdAndTimeSlotId(Long versionId, Long timeSlotId);
 
     Optional<TimetableEntry> findByVersionIdAndLessonIdAndTimeSlotId(Long versionId, Long lessonId, Long timeSlotId);

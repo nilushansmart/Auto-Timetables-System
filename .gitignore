@@ -1,0 +1,17 @@
+# Environment & secret files (never commit secrets)
+.env
+.env.local
+.env.production
+*.pem
+*.key
+
+# Backup dumps & logs
+backups/
+*.dump
+*.log
+
+# OS / IDE metadata
+.DS_Store
+Thumbs.db
+*.iml
+.idea/

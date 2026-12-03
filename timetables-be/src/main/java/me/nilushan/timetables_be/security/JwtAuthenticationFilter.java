@@ -5,6 +5,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import me.nilushan.timetables_be.observability.RequestCorrelationFilter;
+import org.slf4j.MDC;
+import org.springframework.context.annotation.Profile;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 @Component
+@Profile("!worker")
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
@@ -37,14 +41,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Long schoolId = tokenProvider.getSchoolIdFromToken(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-                UsernamePasswordAuthenticationToken authentication =
-                        new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                if (userDetails.isEnabled()) {
+                    UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
 
-                if (schoolId != null) {
-                    TenantContext.setSchoolId(schoolId);
+                    if (userDetails instanceof CustomUserDetails cud) {
+                        MDC.put(RequestCorrelationFilter.MDC_USER_ID, String.valueOf(cud.getId()));
+                        MDC.put(RequestCorrelationFilter.MDC_ROLE, cud.getRole().name());
+                    }
+
+                    boolean isPlatformAdmin = userDetails.getAuthorities().stream()
+                            .anyMatch(a -> "ROLE_PLATFORM_ADMIN".equals(a.getAuthority()));
+                    if (isPlatformAdmin) {
+                        TenantContext.setPlatformAdmin(true);
+                    } else if (schoolId != null) {
+                        TenantContext.setSchoolId(schoolId);
+                        MDC.put(RequestCorrelationFilter.MDC_SCHOOL_ID, String.valueOf(schoolId));
+                    }
                 }
             }
 

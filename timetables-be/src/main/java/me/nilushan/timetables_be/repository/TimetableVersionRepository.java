@@ -16,4 +16,6 @@ public interface TimetableVersionRepository extends JpaRepository<TimetableVersi
     List<TimetableVersion> findBySchoolIdAndTermId(Long schoolId, Long termId);
     Optional<TimetableVersion> findBySchoolIdAndId(Long schoolId, Long id);
     Optional<TimetableVersion> findBySchoolIdAndTermIdAndStatus(Long schoolId, Long termId, VersionStatus status);
+    Optional<TimetableVersion> findBySchoolIdAndSolveJobId(Long schoolId, Long solveJobId);
+    Optional<TimetableVersion> findFirstBySchoolIdAndTermIdOrderByCreatedAtDesc(Long schoolId, Long termId);
 }
