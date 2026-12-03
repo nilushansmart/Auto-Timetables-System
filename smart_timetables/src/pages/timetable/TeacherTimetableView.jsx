@@ -27,6 +27,8 @@ export const TeacherTimetableView = ({
   draggingEntry,
   dragConflictsBySlotId = {},
   onSelectedTeacherChange,
+  viewDayOfWeek = null,
+  substitutionByEntryId = {},
 }) => {
   const { t, i18n } = useTranslation();
   const { user, isTeacher } = useAuth();
@@ -270,7 +272,7 @@ export const TeacherTimetableView = ({
             </div>
 
             <div className="space-y-2">
-              {days.map((dayNum) => (
+              {(viewDayOfWeek ? [viewDayOfWeek] : days).map((dayNum) => (
                 <div key={dayNum} style={gridStyle} className="grid gap-2 items-stretch">
                   <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-50/80 border border-slate-100 font-bold text-xs text-slate-800 text-center sinhala-tamil-safe">
                     <span>{t(`common.days.${dayNum}`)}</span>
@@ -310,6 +312,7 @@ export const TeacherTimetableView = ({
                         draggingEntry={draggingEntry}
                         conflictInfo={dragConflictsBySlotId[slot.id] || null}
                         perspective="teacher"
+                        substitutionByEntryId={substitutionByEntryId}
                       />
                     );
                   })}

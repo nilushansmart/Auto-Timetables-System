@@ -12,6 +12,7 @@ export const LessonCard = ({
   onDragEndCard,
   perspective = 'class', // 'class' | 'teacher' | 'room'
   compact = false,
+  substitutionInfo = null,
 }) => {
   const { t, i18n } = useTranslation();
   const { lesson, room, isPinned } = entry;
@@ -158,6 +159,33 @@ export const LessonCard = ({
         {perspective !== 'room' && room && (
           <div className="text-[10px] text-slate-500 truncate">
             {room.name}
+          </div>
+        )}
+        {substitutionInfo && (
+          <div
+            className={`mt-1.5 px-2 py-1 rounded-lg border border-dashed text-[10px] font-bold leading-tight ${
+              substitutionInfo.substitution?.outcome === 'ASSIGNED'
+                ? 'border-amber-400 bg-amber-100/80 text-amber-950'
+                : substitutionInfo.substitution?.outcome === 'FREE_PERIOD'
+                ? 'border-sky-400 bg-sky-100/80 text-sky-900'
+                : substitutionInfo.substitution?.outcome === 'MERGE_CLASSES'
+                ? 'border-violet-400 bg-violet-100/80 text-violet-900'
+                : 'border-rose-400 bg-rose-100/80 text-rose-900'
+            }`}
+          >
+            {substitutionInfo.substitution?.outcome === 'ASSIGNED'
+              ? t('substitutions.coverLabel', {
+                  name: substitutionInfo.substitution.substituteTeacherName,
+                })
+              : substitutionInfo.substitution?.outcome === 'FREE_PERIOD'
+              ? t('substitutions.freePeriodLabel')
+              : substitutionInfo.substitution?.outcome === 'MERGE_CLASSES'
+              ? t('substitutions.mergedLabel')
+              : `${t('substitutions.needsCoverColumn')} (${
+                  substitutionInfo.absence?.teacherShortCode ||
+                  substitutionInfo.absence?.teacherFullName ||
+                  ''
+                })`}
           </div>
         )}
       </div>

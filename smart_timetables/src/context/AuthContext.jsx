@@ -10,6 +10,8 @@ export const getDefaultRouteForRole = (role) => {
   switch (role) {
     case 'PLATFORM_ADMIN':
       return '/platform/schools';
+    case 'TEACHER':
+      return '/me/today';
     case 'ZONAL_OFFICER':
       return '/platform/schools';
     default:

@@ -40,6 +40,15 @@ import timeSlotService from '../../services/timeSlotService';
 import masterService from '../../services/masterService';
 import lessonService from '../../services/lessonService';
 import solverService from '../../services/solverService';
+import substitutionService from '../../services/substitutionService';
+import teacherSelfService from '../../services/teacherSelfService';
+
+const getWeekdayNumber = (isoDate) => {
+  if (!isoDate) return null;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day >= 1 && day <= 5 ? day : null;
+};
 
 const STATUS_BADGE = {
   PUBLISHED: 'emerald',
@@ -94,7 +103,70 @@ export const TimetablePage = () => {
   const [publishing, setPublishing] = useState(false);
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const [viewHorizon, setViewHorizon] = useState('week');
+  const [overlayDate, setOverlayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [substitutionByEntryId, setSubstitutionByEntryId] = useState({});
   const initialUrlVersionRef = useRef(searchParams.get('versionId'));
+
+  useEffect(() => {
+    if (viewHorizon !== 'day' || !overlayDate) return;
+    let active = true;
+    const req = canEdit
+      ? substitutionService.listAbsences({ from: overlayDate, to: overlayDate })
+      : teacherSelfService.getMyToday(overlayDate);
+
+    req
+      .then((res) => {
+        if (!active) return;
+        const map = {};
+        if (canEdit) {
+          const list = Array.isArray(res) ? res : [];
+          for (const absence of list) {
+            for (const item of absence.affectedEntries || []) {
+              if (item.timetableEntryId) {
+                map[item.timetableEntryId] = {
+                  absence,
+                  substitution: item.substitution || null,
+                };
+              }
+            }
+          }
+        } else if (res?.slots) {
+          for (const slot of res.slots) {
+            if (
+              slot.timetableEntryId &&
+              (slot.entryType === 'SUBSTITUTION' || slot.teacherAbsentOnSlot)
+            ) {
+              map[slot.timetableEntryId] = {
+                absence: slot.teacherAbsentOnSlot
+                  ? { teacherFullName: res.teacherFullName }
+                  : null,
+                substitution:
+                  slot.entryType === 'SUBSTITUTION'
+                    ? {
+                        outcome: 'ASSIGNED',
+                        substituteTeacherName: res.teacherFullName,
+                      }
+                    : null,
+              };
+            }
+          }
+        }
+        setSubstitutionByEntryId(map);
+      })
+      .catch(() => {
+        if (active) setSubstitutionByEntryId({});
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [viewHorizon, overlayDate, canEdit, refreshKey]);
+
+  const activeDayOfWeek = useMemo(() => {
+    if (viewHorizon !== 'day') return null;
+    return getWeekdayNumber(overlayDate) ?? 1;
+  }, [viewHorizon, overlayDate]);
 
   const initialLoad = useCallback(
     async (withSpinner = true) => {
@@ -669,17 +741,56 @@ export const TimetablePage = () => {
         </div>
 
         {activeVersion && (
-          <div className="text-xs text-slate-500 pb-2 flex items-center gap-2">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>
-              {draggingEntry
-                ? t('timetable.highlightingHint', {
-                    subject: getLocalizedSubjectName(draggingEntry, i18n.language),
-                  })
-                : canEdit
-                ? t('timetable.dragHint')
-                : t('timetable.readOnlyHint')}
-            </span>
+          <div className="flex flex-wrap items-center gap-3 pb-2">
+            <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setViewHorizon('week')}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                  viewHorizon === 'week'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t('substitutions.weekView')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewHorizon('day')}
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                  viewHorizon === 'day'
+                    ? 'bg-white text-indigo-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t('substitutions.dayView')}
+              </button>
+            </div>
+
+            {viewHorizon === 'day' && (
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                <span className="font-medium">{t('substitutions.overlayDate')}:</span>
+                <input
+                  type="date"
+                  value={overlayDate}
+                  onChange={(e) => e.target.value && setOverlayDate(e.target.value)}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
+            )}
+
+            <div className="text-xs text-slate-500 flex items-center gap-2">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>
+                {draggingEntry
+                  ? t('timetable.highlightingHint', {
+                      subject: getLocalizedSubjectName(draggingEntry, i18n.language),
+                    })
+                  : canEdit
+                  ? t('timetable.dragHint')
+                  : t('timetable.readOnlyHint')}
+              </span>
+            </div>
           </div>
         )}
       </div>
@@ -713,6 +824,8 @@ export const TimetablePage = () => {
               draggingEntry={draggingEntry}
               dragConflictsBySlotId={dragConflictsBySlotId}
               onSelectedClassChange={setSelectedClassId}
+              viewDayOfWeek={activeDayOfWeek}
+              substitutionByEntryId={substitutionByEntryId}
             />
           )}
 
@@ -731,6 +844,8 @@ export const TimetablePage = () => {
               draggingEntry={draggingEntry}
               dragConflictsBySlotId={dragConflictsBySlotId}
               onSelectedTeacherChange={setSelectedTeacherId}
+              viewDayOfWeek={activeDayOfWeek}
+              substitutionByEntryId={substitutionByEntryId}
             />
           )}
 
@@ -750,6 +865,8 @@ export const TimetablePage = () => {
               draggingEntry={draggingEntry}
               dragConflictsBySlotId={dragConflictsBySlotId}
               onSelectedRoomChange={setSelectedRoomId}
+              viewDayOfWeek={activeDayOfWeek}
+              substitutionByEntryId={substitutionByEntryId}
             />
           )}
         </div>

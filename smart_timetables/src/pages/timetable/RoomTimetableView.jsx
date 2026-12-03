@@ -24,6 +24,8 @@ export const RoomTimetableView = ({
   draggingEntry,
   dragConflictsBySlotId = {},
   onSelectedRoomChange,
+  viewDayOfWeek = null,
+  substitutionByEntryId = {},
 }) => {
   const { t } = useTranslation();
   const [selectedRoomId, setSelectedRoomId] = useState('');
@@ -62,6 +64,7 @@ export const RoomTimetableView = ({
   }, [versionId, activeRoomId, refreshKey, lessonLookup]);
 
   const days = [1, 2, 3, 4, 5];
+  const visibleDays = viewDayOfWeek ? [viewDayOfWeek] : days;
   const periods = Array.from(new Set(timeSlots.map((s) => s.periodNo))).sort((a, b) => a - b);
   const gridStyle = {
     gridTemplateColumns: `115px repeat(${Math.max(1, periods.length)}, minmax(140px, 1fr))`,
@@ -121,7 +124,7 @@ export const RoomTimetableView = ({
             </div>
 
             <div className="space-y-2">
-              {days.map((dayNum) => (
+              {visibleDays.map((dayNum) => (
                 <div key={dayNum} style={gridStyle} className="grid gap-2 items-stretch">
                   <div className="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-50/80 border border-slate-100 font-bold text-xs text-slate-800 text-center sinhala-tamil-safe">
                     <span>{t(`common.days.${dayNum}`)}</span>
@@ -163,6 +166,7 @@ export const RoomTimetableView = ({
                         draggingEntry={draggingEntry}
                         conflictInfo={dragConflictsBySlotId[slot.id] || null}
                         perspective="room"
+                        substitutionByEntryId={substitutionByEntryId}
                       />
                     );
                   })}

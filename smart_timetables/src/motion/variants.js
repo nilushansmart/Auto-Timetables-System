@@ -54,6 +54,20 @@ export const expandPanelVariants = {
   },
 };
 
+export const drawerSlideVariants = {
+  initial: { opacity: 0, x: 40 },
+  animate: {
+    opacity: 1,
+    x: 0,
+    transition: { duration: MOTION_DURATION.normal, ease: MOTION_EASE },
+  },
+  exit: {
+    opacity: 0,
+    x: 40,
+    transition: { duration: MOTION_DURATION.fast, ease: MOTION_EASE },
+  },
+};
+
 export const cardStaggerVariants = {
   initial: {},
   animate: {

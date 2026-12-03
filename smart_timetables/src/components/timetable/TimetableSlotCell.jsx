@@ -25,6 +25,7 @@ export const TimetableSlotCell = ({
   draggingEntry = null,
   conflictInfo = null,
   perspective = 'class',
+  substitutionByEntryId = {},
 }) => {
   const { t } = useTranslation();
   const [isDragOver, setIsDragOver] = useState(false);
@@ -213,6 +214,7 @@ export const TimetableSlotCell = ({
                     onDragStartCard={onDragStartEntry}
                     onDragEndCard={onDragEndEntry}
                     perspective={perspective}
+                    substitutionInfo={substitutionByEntryId[entry.id] || null}
                   />
                 ))}
               </div>
@@ -230,6 +232,7 @@ export const TimetableSlotCell = ({
               onDragStartCard={onDragStartEntry}
               onDragEndCard={onDragEndEntry}
               perspective={perspective}
+              substitutionInfo={substitutionByEntryId[entry.id] || null}
             />
           ))}
         </>

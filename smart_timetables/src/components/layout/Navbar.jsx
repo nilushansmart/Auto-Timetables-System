@@ -2,10 +2,11 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../hooks/useAuth';
 import Badge from '../common/Badge';
 import LanguageSwitcher from '../common/LanguageSwitcher';
+import NotificationBell from './NotificationBell';
 import { LogOut, User as UserIcon, School, Menu } from 'lucide-react';
 
 export const Navbar = ({ onToggleSidebar }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, hasRole } = useAuth();
   const { t } = useTranslation();
 
   const roleColors = {
@@ -45,6 +46,7 @@ export const Navbar = ({ onToggleSidebar }) => {
       </div>
 
       <div className="flex items-center gap-2.5 sm:gap-3">
+        {hasRole(['TEACHER', 'COORDINATOR', 'SCHOOL_ADMIN']) && <NotificationBell />}
         <LanguageSwitcher compact />
 
         <div className="flex items-center gap-2 pl-3 border-l border-slate-200">

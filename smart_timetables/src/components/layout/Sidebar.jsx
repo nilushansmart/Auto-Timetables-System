@@ -17,6 +17,10 @@ import {
   PlusCircle,
   CreditCard,
   DatabaseBackup,
+  UserCheck,
+  ClipboardList,
+  BarChart3,
+  CalendarCheck,
   X,
 } from 'lucide-react';
 
@@ -50,10 +54,34 @@ export const Sidebar = ({ isOpen, onClose }) => {
       roles: ['PLATFORM_ADMIN'],
     },
     {
+      label: t('nav.mySchedule'),
+      to: '/me/today',
+      icon: CalendarCheck,
+      roles: ['TEACHER', 'COORDINATOR', 'SCHOOL_ADMIN'],
+    },
+    {
       label: t('nav.timetable'),
       to: '/timetable',
       icon: CalendarDays,
       roles: ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'],
+    },
+    {
+      label: t('nav.substitutions'),
+      to: '/substitutions',
+      icon: UserCheck,
+      roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
+    },
+    {
+      label: t('nav.subOverview'),
+      to: '/substitutions/overview',
+      icon: ClipboardList,
+      roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
+    },
+    {
+      label: t('nav.subReports'),
+      to: '/substitutions/reports',
+      icon: BarChart3,
+      roles: ['SCHOOL_ADMIN', 'COORDINATOR'],
     },
     {
       label: t('nav.generate'),

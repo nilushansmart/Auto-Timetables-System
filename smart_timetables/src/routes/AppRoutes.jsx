@@ -23,6 +23,10 @@ import CreateSchoolWizardPage from '../pages/platform/CreateSchoolWizardPage';
 import PlatformSchoolDetailPage from '../pages/platform/PlatformSchoolDetailPage';
 import PlansAndInvoicesPage from '../pages/platform/PlansAndInvoicesPage';
 import PlatformDataToolsPage from '../pages/platform/PlatformDataToolsPage';
+import SubstitutionsPage from '../pages/substitutions/SubstitutionsPage';
+import SubstitutionOverviewPage from '../pages/substitutions/SubstitutionOverviewPage';
+import SubstitutionReportsPage from '../pages/substitutions/SubstitutionReportsPage';
+import MySchedulePage from '../pages/me/MySchedulePage';
 
 const SCHOOL_ROLES = ['SCHOOL_ADMIN', 'COORDINATOR', 'TEACHER'];
 const SCHOOL_EDIT_ROLES = ['SCHOOL_ADMIN', 'COORDINATOR'];
@@ -115,6 +119,38 @@ export const AppRoutes = () => {
           element={
             <ProtectedRoute allowedRoles={SCHOOL_ROLES}>
               <VersionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="substitutions"
+          element={
+            <ProtectedRoute allowedRoles={SCHOOL_EDIT_ROLES}>
+              <SubstitutionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="substitutions/overview"
+          element={
+            <ProtectedRoute allowedRoles={SCHOOL_EDIT_ROLES}>
+              <SubstitutionOverviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="substitutions/reports"
+          element={
+            <ProtectedRoute allowedRoles={SCHOOL_EDIT_ROLES}>
+              <SubstitutionReportsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="me/today"
+          element={
+            <ProtectedRoute allowedRoles={SCHOOL_ROLES}>
+              <MySchedulePage />
             </ProtectedRoute>
           }
         />
